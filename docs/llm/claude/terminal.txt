@@ -1,0 +1,45 @@
+kushal@fedora:~/src/kotlin/mesh-notes$ git init --object-format=sha256
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: will change to "main" in Git 3.0. To configure the initial branch name
+hint: to use in all of your new repositories, which will suppress this warning,
+hint: call:
+hint:
+hint:   git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint:   git branch -m <name>
+hint:
+hint: Disable this message with "git config set advice.defaultBranchName false"
+Initialized empty Git repository in /home/kushal/src/kotlin/mesh-notes/.git/
+kushal@fedora:~/src/kotlin/mesh-notes$ git branch -m main
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh 
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 9578 bytes, ~2394 tokens
+  git-tracked files in tree: 0
+  exported text files: 4, content files (tree only): 0, path only: 0
+  largest exported:
+        4795  export.sh
+        4099  scratch.txt
+         323  .gitignore
+          95  .gitattributes
+
+real    0m0.036s
+user    0m0.016s
+sys     0m0.028s
+kushal@fedora:~/src/kotlin/mesh-notes$ 
+
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh 
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 5536 bytes, ~1384 tokens
+  git-tracked files in tree: 5
+  exported text files: 3, content files (tree only): 0, path only: 0
+  largest exported:
+        4795  export.sh
+         323  .gitignore
+          95  .gitattributes
+
+real    0m0.053s
+user    0m0.011s
+sys     0m0.034s
+kushal@fedora:~/src/kotlin/mesh-notes$ 
+
