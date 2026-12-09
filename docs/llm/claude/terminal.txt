@@ -1,5 +1,5 @@
 kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time git fetch; git status; git add .; git status; git commit --message "run scripts"; time git pull --rebase origin main --strategy-option=ours; time git push origin --all; time git remote show origin;
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499419 bytes, ~124854 tokens
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499572 bytes, ~124893 tokens
   git-tracked files in tree: 114
   exported text files: 103, content files (tree only): 0, path only: 1
   largest exported:
@@ -14,14 +14,14 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499419 bytes, ~12485
        12515  app/src/main/java/com/github/kusl/meshnotes/core/Cbor.kt
        11887  README.md
 
-real	0m0.500s
-user	0m0.230s
-sys	0m0.297s
+real	0m0.558s
+user	0m0.220s
+sys	0m0.354s
 origin
 
-real	0m0.003s
-user	0m0.000s
-sys	0m0.003s
+real	0m0.001s
+user	0m0.001s
+sys	0m0.000s
 * remote origin
   Fetch URL: git@github.com:kusl/mesh-notes.git
   Push  URL: git@github.com:kusl/mesh-notes.git
@@ -32,13 +32,13 @@ sys	0m0.003s
   Local ref configured for 'git push':
     main pushes to main (fast-forwardable)
 
-real	0m0.536s
-user	0m0.006s
-sys	0m0.008s
+real	0m0.583s
+user	0m0.009s
+sys	0m0.007s
 
-real	0m0.507s
-user	0m0.014s
-sys	0m0.005s
+real	0m0.482s
+user	0m0.012s
+sys	0m0.010s
 On branch main
 Changes not staged for commit:
   (use "git add <file>..." to update what will be committed)
@@ -52,28 +52,28 @@ Changes to be committed:
   (use "git restore --staged <file>..." to unstage)
 	modified:   docs/llm/dump.txt
 
-[main 58d934f] run scripts
- 1 file changed, 2 insertions(+), 2 deletions(-)
+[main 166a714] run scripts
+ 1 file changed, 4 insertions(+), 2 deletions(-)
 From github.com:kusl/mesh-notes
  * branch            main       -> FETCH_HEAD
 Current branch main is up to date.
 
-real	0m0.528s
-user	0m0.012s
-sys	0m0.014s
-Enumerating objects: 46, done.
-Counting objects: 100% (46/46), done.
+real	0m0.495s
+user	0m0.017s
+sys	0m0.011s
+Enumerating objects: 39, done.
+Counting objects: 100% (39/39), done.
 Delta compression using up to 16 threads
-Compressing objects: 100% (24/24), done.
-Writing objects: 100% (29/29), 5.01 KiB | 5.01 MiB/s, done.
-Total 29 (delta 12), reused 0 (delta 0), pack-reused 0 (from 0)
-remote: Resolving deltas: 100% (12/12), completed with 8 local objects.
+Compressing objects: 100% (18/18), done.
+Writing objects: 100% (23/23), 8.52 KiB | 8.52 MiB/s, done.
+Total 23 (delta 10), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (10/10), completed with 8 local objects.
 To github.com:kusl/mesh-notes.git
-   2c91583..58d934f  main -> main
+   58d934f..166a714  main -> main
 
-real	0m1.542s
-user	0m0.011s
-sys	0m0.013s
+real	0m1.489s
+user	0m0.015s
+sys	0m0.011s
 * remote origin
   Fetch URL: git@github.com:kusl/mesh-notes.git
   Push  URL: git@github.com:kusl/mesh-notes.git
@@ -84,7 +84,7 @@ sys	0m0.013s
   Local ref configured for 'git push':
     main pushes to main (up to date)
 
-real	0m0.520s
-user	0m0.004s
-sys	0m0.010s
+real	0m0.450s
+user	0m0.008s
+sys	0m0.007s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
