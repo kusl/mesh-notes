@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -106,6 +107,7 @@ class ScreensTest {
         }
         compose.onNodeWithText("Back up your identity key").assertIsDisplayed()
         compose.onNodeWithText("Back up now").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Write a note"))
         assertEquals(1, backup)
         compose.onNodeWithText("Write a note").assertIsDisplayed()
     }
@@ -201,7 +203,7 @@ class ScreensTest {
         compose.onNodeWithText("On as MeshNotes-ABCD1234-0001, port 41234").assertIsDisplayed()
         compose.onNodeWithText("MeshNotes-FEED0000-1111").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("192.168.1.7:40000 · 3 received · 2 sent", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Share nearby").performClick()
+        compose.onNodeWithContentDescription("Share nearby").performScrollTo().performClick()
         assertEquals(false, sharing)
     }
 
