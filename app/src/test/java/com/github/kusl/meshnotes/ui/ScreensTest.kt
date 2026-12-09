@@ -9,7 +9,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import com.github.kusl.meshnotes.core.CaptureStatus
 import com.github.kusl.meshnotes.core.Fixtures
 import com.github.kusl.meshnotes.core.LocationReading
@@ -107,7 +108,7 @@ class ScreensTest {
         }
         compose.onNodeWithText("Back up your identity key").assertIsDisplayed()
         compose.onNodeWithText("Back up now").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Write a note"))
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).performScrollToNode(hasText("Write a note"))
         assertEquals(1, backup)
         compose.onNodeWithText("Write a note").assertIsDisplayed()
     }
