@@ -58,3 +58,23 @@ sys     0m0.029s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
 
 
+kushal@fedora:~/src/dotnet/myblazorplayground$ cd ~/src/kotlin/mesh-notes/; time bash export.sh 
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499414 bytes, ~124853 tokens
+  git-tracked files in tree: 113
+  exported text files: 103, content files (tree only): 0, path only: 1
+  largest exported:
+       34503  LICENSE
+       25495  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       23562  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       17850  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       16959  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       15993  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       13163  app/src/main/java/com/github/kusl/meshnotes/capture/SnapshotCapturer.kt
+       12515  app/src/main/java/com/github/kusl/meshnotes/core/Cbor.kt
+       11887  README.md
+
+real	0m0.528s
+user	0m0.221s
+sys	0m0.323s
+kushal@fedora:~/src/kotlin/mesh-notes$ 
