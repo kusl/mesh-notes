@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-09T13:21:58Z
+# mesh-notes export 2026-12-09T13:23:06Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -151,6 +151,7 @@ docs/
       5.md
       6.md
       7.md
+      8.md
       terminal.txt
       zipped/
         mesh-notes.tar.gz
