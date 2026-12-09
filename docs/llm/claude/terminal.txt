@@ -181,4 +181,55 @@ sys	0m0.016s
 real	0m0.482s
 user	0m0.005s
 sys	0m0.011s
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 506554 bytes, ~126638 tokens
+  git-tracked files in tree: 120
+  exported text files: 106, content files (tree only): 0, path only: 1
+  largest exported:
+       34503  LICENSE
+       25495  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       23562  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       17850  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       17480  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       15993  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       13163  app/src/main/java/com/github/kusl/meshnotes/capture/SnapshotCapturer.kt
+       12515  app/src/main/java/com/github/kusl/meshnotes/core/Cbor.kt
+       12268  README.md
+
+real	0m0.526s
+user	0m0.227s
+sys	0m0.321s
+origin
+
+real	0m0.002s
+user	0m0.001s
+sys	0m0.001s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branches:
+    dependabot/gradle/gradle-ecc56b089d tracked
+    main                                tracked
+  Local ref configured for 'git push':
+    main pushes to main (fast-forwardable)
+
+real	0m0.485s
+user	0m0.008s
+sys	0m0.005s
+Calculating task graph as configuration cache cannot be reused because file 'gradle/libs.versions.toml' has changed.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/home/kushal/.gradle/caches/modules-2/files-2.1/org.conscrypt/conscrypt-openjdk-uber/2.8.0/69c08720637bd82fa7c9c3bae7f3ab862b383555/conscrypt-openjdk-uber-2.8.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+BUILD SUCCESSFUL in 11s
+33 actionable tasks: 13 executed, 20 up-to-date
+Configuration cache entry stored.
+
+real    0m12.071s
+user    0m0.981s
+sys     0m0.127s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
