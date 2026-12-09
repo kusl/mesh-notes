@@ -1,4 +1,4 @@
-# myslots export 2026-12-09T13:03:31Z
+# myslots export 2026-12-09T13:07:01Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -10305,7 +10305,7 @@ import org.junit.Test
 class SettingsTest {
 
     @Test
-    fun `sound, haptics and weather are on; sharing waits for consent`() {
+    fun `sound, haptics and weather are on, sharing waits for consent`() {
         val s = Settings()
         assertTrue(s.sound)
         assertTrue(s.haptics)
