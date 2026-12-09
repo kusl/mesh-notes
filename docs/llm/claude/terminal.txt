@@ -266,4 +266,10 @@ kushal@fedora:~/src/kotlin/mesh-notes$ git config user.name
 Claude
 kushal@fedora:~/src/kotlin/mesh-notes$ git config user.email
 noreply@anthropic.com
+kushal@fedora:~/src/kotlin/mesh-notes$ git config --global user.email
+kushaldeveloper@gmail.com
+kushal@fedora:~/src/kotlin/mesh-notes$ git config --global user.name
+kushal
+kushal@fedora:~/src/kotlin/mesh-notes$ git config user.email "kushaldeveloper@gmail.com"
+kushal@fedora:~/src/kotlin/mesh-notes$ git config user.name "kushal"
 kushal@fedora:~/src/kotlin/mesh-notes$ 
