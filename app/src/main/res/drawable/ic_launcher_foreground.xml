@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mesh Notes launcher art: a note card linked to three coloured peers. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeAlpha="0.85"
+        android:pathData="M54,54L31,33M54,54L79,35M54,54L74,79M31,33L79,35M79,35L74,79" />
+    <path android:fillColor="#FFFFF7E6" android:pathData="M42,40h20l8,8v22a3,3 0,0 1,-3 3h-25a3,3 0,0 1,-3 -3v-27a3,3 0,0 1,3 -3z" />
+    <path android:fillColor="#FFD9CFBA" android:pathData="M62,40v6a2,2 0,0 0,2 2h6z" />
+    <path android:fillColor="#FF5B4BDB" android:pathData="M45,52h20v2.6h-20zM45,58h20v2.6h-20zM45,64h13v2.6h-13z" />
+    <path android:fillColor="#FFFF7A59" android:pathData="M31,33m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <path android:fillColor="#FF19C3A6" android:pathData="M79,35m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#FFFFC940" android:pathData="M74,79m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0" />
+</vector>

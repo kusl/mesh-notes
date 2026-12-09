@@ -1,0 +1,174 @@
+# Architecture
+
+Mesh Notes is a single-module Android app in Kotlin and Jetpack Compose, with no DI framework,
+no annotation processing and no Play Services. Everything that can be pure Kotlin is, so that the
+format, the cryptography and the sync rules are tested exhaustively on the JVM.
+
+## Packages
+
+```
+com.github.kusl.meshnotes
+├── MeshNotesApp.kt        Application + AppContainer: plain constructor wiring, one SupervisorJob scope
+├── MainActivity.kt        edge-to-edge Compose host; media volume keys; ACTION_SEND / ACTION_VIEW imports
+├── core/                  pure Kotlin, no Android imports (JVM-tested)
+│   ├── Uuid7.kt           RFC 9562 UUIDv7 and the monotonic generator
+│   ├── Cbor.kt            deterministic encoder and strict decoder
+│   ├── Metadata.kt        CaptureStatus, location/sensor/battery/network/weather readings, NoteBody
+│   ├── Records.kt         Note, WeatherAnnotation, keys, envelopes, sign and verify
+│   ├── Crypto.kt          Ed25519 via Tink, password key backup (PBKDF2 + AES-GCM)
+│   ├── RecordBundle.kt    .meshnotes bundles, QR text and its size limit
+│   ├── SyncProtocol.kt    manifests, batches, endpoints
+│   ├── MiniHttp.kt        the small HTTP/1.1 reader and writer the mesh uses
+│   ├── OpenMeteo.kt       request URLs for a note's own hour, response parsing (with MiniJson)
+│   ├── Encoding.kt        hex, base64url, SHA-256
+│   └── Logging.kt         Logger, Logs, RecentLogs ring buffer
+├── data/                  NoteStore (SQLite), RecordIngest (verify, then store), Settings (DataStore)
+├── identity/              KeyProtector (Android Keystore AES-GCM), IdentityManager
+├── capture/               SnapshotCapturer: location, one sample per sensor, battery, network
+├── weather/               WeatherClient (HttpURLConnection), WeatherQueue (late annotations)
+├── notes/                 NotePoster: snapshot, sign, store, queue
+├── mesh/                  MeshServer, SyncClient, NsdDiscovery, MeshController, RelayService
+├── share/                 Sharing (bundles, clipboard, FileProvider, SAF), QR rendering
+├── feedback/              synthesised sounds (SoundPool), haptics, Feedback
+└── ui/                    AppRoot (bar/rail), feed, compose (new note), detail, mesh, settings, theme
+```
+
+Every screen has a `…Route` that wires it to the `AppContainer` and a `…Content` that takes plain
+state and callbacks, which the Robolectric Compose tests drive directly.
+
+## Writing a note
+
+```
+NewNote screen ──(while typing)──▶ SnapshotCapturer.location(20 s) ─▶ WeatherClient.capture(this hour)
+       │                                                    (readiness chips show both)
+       ▼ Sign and post
+NotePoster.post(text, prefetch)
+   1. IdentityManager.require()            ── fails ─▶ "not saved", error shown and logged
+   2. id = Uuid7Generator.next()            (the creation time)
+   3. in parallel, each with a short timeout so posting never stalls:
+        location (prefetched fix if < 5 min old, else 2.5 s), sensors (1.5 s), battery, network
+   4. weather: Off in Settings / needs location / prefetched for this hour / offline / fetch (2.5 s)
+   5. Records.signNote()                    ── fails ─▶ "not saved"
+   6. NoteStore.insert()
+   7. weather OFFLINE / TIMEOUT / ERROR and location captured ─▶ weather_queue
+```
+
+`WeatherQueue` drains the queue on start-up, whenever the default network becomes available, after
+a note is queued, and every 15 minutes. Each lookup asks for the note's own hour, then signs a
+`WeatherAnnotation` and stores it. Failures back off (1 min, 5 min, 30 min, 2 h, 12 h) and give up
+after 12 attempts.
+
+## Identity, KeyProtector and backups
+
+```
+            ┌──────────────── Android Keystore ────────────────┐
+            │  AES-256-GCM key "meshnotes-identity-wrap"        │  never leaves the Keystore
+            └──────────────────────┬────────────────────────────┘
+                                   │ wrap / unwrap
+files/identity/identity.key = "MNK1" ‖ ivLen ‖ iv ‖ AES-GCM(Ed25519 seed)
+```
+
+- `KeyProtector` is an interface; the app uses `AndroidKeystoreKeyProtector`, tests use a software
+  one (Robolectric has no Keystore).
+- Unwrapping never creates a Keystore key. If the wrapping key is gone, the state becomes
+  `IdentityState.Failed`, writing is refused, and the user chooses: restore a backup or start a new
+  identity (the old file is kept aside, renamed, not deleted).
+- `android:allowBackup="false"`, because a Keystore-wrapped blob restored onto another phone can
+  never be unwrapped. The supported way to move an identity is the password backup:
+  PBKDF2-HMAC-SHA256 (600,000 iterations) → AES-256-GCM over the 32-byte seed, with the public key
+  as additional data, as `meshnotes-key:v1:` text (see wire-format.md §6). Settings copies it,
+  shares it or saves it through the system file picker, and marks the reminder done.
+- The key file is written to a temporary file, synced, then renamed over the old one.
+
+## Database: `notes.db`
+
+Built-in `SQLiteOpenHelper`, write-ahead logging, one writer thread
+(`Dispatchers.IO.limitedParallelism(1)`), reads on the IO pool. No Room, so nothing needs kapt or
+KSP. Records are append-only; the signed payload is the source of truth and the other columns are
+projections for querying. Author keys are 32-byte BLOBs; UUIDs are two signed 64-bit halves.
+
+```sql
+notes (author BLOB, uuid_hi, uuid_lo, created_at_ms, text, payload BLOB, signature BLOB,
+       received_at_ms, origin, captured_count, location_status, weather_status,
+       PRIMARY KEY (author, uuid_hi, uuid_lo))
+  INDEX notes_feed      (created_at_ms DESC, uuid_hi DESC, uuid_lo DESC, author DESC)
+  INDEX notes_by_author (author, created_at_ms DESC, uuid_hi DESC, uuid_lo DESC)
+
+note_sensors (author, uuid_hi, uuid_lo, sensor, status, value_count, vals BLOB,   -- packed float64s
+              PRIMARY KEY (author, uuid_hi, uuid_lo, sensor))
+
+weather_annotations (author, uuid_hi, uuid_lo, target_author, target_hi, target_lo,
+                     observed_at_ms, fetched_at_ms, payload, signature, received_at_ms, origin,
+                     PRIMARY KEY (author, uuid_hi, uuid_lo))
+  INDEX annotations_by_target (target_author, target_hi, target_lo)
+
+weather_queue (author, uuid_hi, uuid_lo, latitude, longitude, created_at_ms,
+               attempts, next_attempt_at_ms, last_error, PRIMARY KEY (author, uuid_hi, uuid_lo))
+
+author_aliases (author BLOB PRIMARY KEY, nickname)       -- local nicknames, never shared
+```
+
+Every column is `NOT NULL`: missing readings are explicit statuses, not nulls.
+
+- **Feed order** is the note's UUIDv7 time, newest first, with UUID then author as tie-breakers, so a
+  note relayed a week late still lands where it was written. Paging is keyset paging on exactly that
+  key (an expanded `<` comparison rather than a row value, for older SQLite builds), so every page
+  is an index range scan.
+- **Author filter**: `author IN (X'…', …)`; *Mine* is the current public key.
+- **Search**: `text LIKE ? ESCAPE '\'` with `%`, `_` and `\` escaped, so they match literally.
+- **Duplicates**: `INSERT OR IGNORE` on the primary key; a record seen twice is counted, not stored twice.
+- An annotation may arrive before its note; it is stored anyway and shows up when the note does.
+
+Settings live in Jetpack DataStore as JSON (`files/datastore/settings.json`), decoded leniently with
+a `ReplaceFileCorruptionHandler`, so a damaged file means defaults, not a crash.
+
+## The mesh and the foreground relay
+
+```
+MeshController
+  wants to run = sharing on ∧ warning accepted ∧ (app visible ∨ relay service running)
+  blocked      = wants to run ∧ Android 17+ ∧ ACCESS_LOCAL_NETWORK not granted
+  running:
+    MeshServer.start()            ServerSocket on a free port, ≤ 8 connections, 20 s timeouts
+    NsdDiscovery.start(name, port) register _meshnotes._tcp, discover, resolve, multicast lock
+    on peer found ──▶ SyncClient.sync(peer)
+    every 30 s     ──▶ sync with every peer
+    2 s after this phone stores something new ──▶ sync with every peer
+```
+
+`RecordIngest` is the only way records from outside reach the store: it verifies every signature
+first, drops and logs anything invalid, and reports added, duplicates and rejected.
+
+**Foreground relay lifecycle.** The `connectedDevice` foreground service holds no logic of its own:
+it tells `MeshController` it is running, which keeps the mesh up while the app is hidden, and shows
+an ongoing notification with live peer and record counts and a **Stop** button.
+
+1. `AppContainer` watches (sharing ∧ consent ∧ foreground relay) and whether the app is visible.
+2. When all three settings are on **and** the app is visible, it starts the service. (Android refuses
+   to start foreground services from the background, so it never tries then.)
+3. If `startForeground` is refused (a background-start exception, or a security exception for the
+   service type), the service logs a warning and stops; sharing continues whenever the app is open.
+4. **Stop** in the notification turns the setting off and stops the service; turning sharing or the
+   relay off anywhere stops it too.
+5. If notifications aren't allowed, the service still runs; its notification just isn't shown.
+
+## Sound and haptics
+
+`Synth` renders each effect to 16-bit PCM in code at first launch (cached as WAV files in
+`cacheDir`); `SoundEngine` plays them through a `SoundPool` with `USAGE_GAME` /
+`CONTENT_TYPE_SONIFICATION`, so they follow the media volume, mute and headphones, and the activity
+sets `volumeControlStream = STREAM_MUSIC`. Haptics use composed primitives on Android 12+ when the
+motor supports them, predefined effects on 10+, and timed pulses before that.
+
+## Storage hygiene
+
+Database, identity key, DataStore and sound cache are in `filesDir` / `cacheDir`. Shared files are
+written to `cacheDir/shared/` (cleared before each share) and handed out through the FileProvider at
+`${applicationId}.files`. The only writes to shared storage are files the user picks a place for in
+the system file picker.
+
+## Logging
+
+`Logger("Tag")` with lambda messages (`log.d { … }`), so nothing is formatted below the threshold.
+Sinks: logcat (`MeshNotes.<tag>`) and `RecentLogs`, an in-memory ring of 400 lines that Settings
+shows, copies and exports. Debug builds log from DEBUG up, release builds from INFO up.
