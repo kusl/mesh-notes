@@ -89,4 +89,5 @@ sys	0m0.011s
 real	0m0.494s
 user	0m0.007s
 sys	0m0.006s
+kushal@fedora:~/src/kotlin/mesh-notes$ git apply ~/Downloads/0001-Open-text-and-links-shared-from-other-apps-in-a-new-.patch
 kushal@fedora:~/src/kotlin/mesh-notes$ 
