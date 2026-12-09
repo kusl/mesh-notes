@@ -49,11 +49,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A .meshnotes bundle, or "meshnotes:v1:..." text from a QR scanner, shared to the app. -->
+            <!-- Text or a link shared from another app starts a new note; a .meshnotes bundle,
+                 or "meshnotes:v1:..." text from a QR scanner, is imported. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/cbor" />
                 <data android:mimeType="application/vnd.meshnotes+cbor" />

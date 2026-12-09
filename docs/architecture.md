@@ -9,7 +9,7 @@ format, the cryptography and the sync rules are tested exhaustively on the JVM.
 ```
 com.github.kusl.meshnotes
 ├── MeshNotesApp.kt        Application + AppContainer: plain constructor wiring, one SupervisorJob scope
-├── MainActivity.kt        edge-to-edge Compose host; media volume keys; ACTION_SEND / ACTION_VIEW imports
+├── MainActivity.kt        edge-to-edge Compose host; media volume keys; ACTION_SEND / ACTION_VIEW imports; other shared text → ShareInbox → composer
 ├── core/                  pure Kotlin, no Android imports (JVM-tested)
 │   ├── Uuid7.kt           RFC 9562 UUIDv7 and the monotonic generator
 │   ├── Cbor.kt            deterministic encoder and strict decoder
@@ -28,7 +28,7 @@ com.github.kusl.meshnotes
 ├── weather/               WeatherClient (HttpURLConnection), WeatherQueue (late annotations)
 ├── notes/                 NotePoster: snapshot, sign, store, queue
 ├── mesh/                  MeshServer, SyncClient, NsdDiscovery, MeshController, RelayService
-├── share/                 Sharing (bundles, clipboard, FileProvider, SAF), QR rendering
+├── share/                 Sharing (bundles, clipboard, FileProvider, SAF), ShareInbox (shared text for the composer), QR rendering
 ├── feedback/              synthesised sounds (SoundPool), haptics, Feedback
 └── ui/                    AppRoot (bar/rail), feed, compose (new note), detail, mesh, settings, theme
 ```

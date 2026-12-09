@@ -54,6 +54,7 @@ import com.github.kusl.meshnotes.core.NetworkKind
 import com.github.kusl.meshnotes.core.OpenMeteo
 import com.github.kusl.meshnotes.core.Records
 import com.github.kusl.meshnotes.core.SensorKind
+import com.github.kusl.meshnotes.core.SharedText
 import com.github.kusl.meshnotes.core.WeatherReading
 import com.github.kusl.meshnotes.identity.IdentityState
 import com.github.kusl.meshnotes.notes.PostResult
@@ -70,6 +71,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -113,6 +115,11 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setText(text: String) {
         _state.update { it.copy(text = text.take(Records.MAX_TEXT_LENGTH)) }
+    }
+
+    /** Text shared from another app goes after anything already typed; nothing is posted until the user taps Post. */
+    fun addShared(shared: String) {
+        _state.update { it.copy(text = SharedText.append(it.text, shared), lastPostSummary = null) }
     }
 
     /** Fetches location, then weather for this hour, while the user types; posting reuses them. */
@@ -190,6 +197,11 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
 fun NewNoteRoute(container: AppContainer) {
     val vm: ComposeViewModel = viewModel { ComposeViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(vm) {
+        container.shareInbox.pending.filterNotNull().collect {
+            container.shareInbox.take()?.let(vm::addShared)
+        }
+    }
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         container.settings.edit { s -> s.copy(askedForPermissions = true) }

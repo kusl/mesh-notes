@@ -50,6 +50,11 @@ forecast API for the last 92 days, the archive API before that), and stores it a
 *weather annotation* with both the matched hour (`observedAtMs`) and the lookup time
 (`fetchedAtMs`). The note itself never changes.
 
+**Share into Mesh Notes.** Share a link or some text from any app (a browser, a video app such
+as Grayjay or NewPipe) and pick Mesh Notes: the New note screen opens with the text filled in,
+under a title line when the app sends one, after anything you'd already typed. Nothing is posted
+until you tap Post. Shared `.meshnotes` files and `meshnotes:v1:` text are imported instead.
+
 **Feed.** Every note, newest first by the time it was *written* (from its UUIDv7), however late it
 arrived. Search the text; filter to all authors, just you, or any set of authors. Each card shows
 the verified-signature badge, a weather summary and how many readings were captured.

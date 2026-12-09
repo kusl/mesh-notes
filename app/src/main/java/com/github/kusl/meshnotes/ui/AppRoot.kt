@@ -30,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +51,7 @@ import com.github.kusl.meshnotes.ui.detail.NoteDetailRoute
 import com.github.kusl.meshnotes.ui.feed.FeedRoute
 import com.github.kusl.meshnotes.ui.mesh.MeshRoute
 import com.github.kusl.meshnotes.ui.settings.SettingsRoute
+import kotlinx.coroutines.flow.filterNotNull
 
 /** The four main destinations; a note's detail opens over whichever one is showing. */
 enum class Tab(val label: String, @DrawableRes val icon: Int) {
@@ -86,6 +88,13 @@ fun AppRoot(container: AppContainer) {
     val select: (Tab) -> Unit = {
         detail = null
         tabName = it.name
+    }
+    // Text shared from another app: open the composer, which takes the text out of the inbox.
+    LaunchedEffect(container.shareInbox) {
+        container.shareInbox.pending.filterNotNull().collect {
+            detail = null
+            tabName = Tab.NEW.name
+        }
     }
 
     val content: @Composable (Modifier) -> Unit = { modifier ->

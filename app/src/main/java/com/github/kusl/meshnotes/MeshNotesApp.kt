@@ -27,6 +27,7 @@ import com.github.kusl.meshnotes.mesh.MeshController
 import com.github.kusl.meshnotes.mesh.MeshEvent
 import com.github.kusl.meshnotes.mesh.RelayService
 import com.github.kusl.meshnotes.notes.NotePoster
+import com.github.kusl.meshnotes.share.ShareInbox
 import com.github.kusl.meshnotes.share.Sharing
 import com.github.kusl.meshnotes.weather.WeatherClient
 import com.github.kusl.meshnotes.weather.WeatherQueue
@@ -71,6 +72,7 @@ class AppContainer(
     val weatherClient = WeatherClient()
     val feedback = Feedback(SoundEngine(app, scope), Haptics(app)) { settings.state.value }
     val sharing = Sharing(app, ingest, scope)
+    val shareInbox = ShareInbox()
 
     val weatherQueue = WeatherQueue(
         store = store,
