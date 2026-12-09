@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-09T13:47:43Z
+# mesh-notes export 2026-12-09T13:53:08Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -152,6 +152,7 @@ docs/
       6.md
       7.md
       8.md
+      9.md
       terminal.txt
       zipped/
         mesh-notes.tar.gz
@@ -10931,7 +10932,7 @@ datastore = "1.3.0"
 serialization = "1.13.0"
 # Software Ed25519 that works on API 26+ (the platform's Ed25519 needs API 33). No Play Services.
 tink = "1.24.0"
-zxing = "3.5.3"
+zxing = "3.5.4"
 junit = "4.13.2"
 robolectric = "4.18.1"
 
