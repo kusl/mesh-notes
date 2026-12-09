@@ -1,6 +1,6 @@
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499751 bytes, ~124937 tokens
-  git-tracked files in tree: 116
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time git fetch; git status; git add .; git status; git commit --message "run scripts"; time git pull --rebase origin main --strategy-option=ours; time git push origin --all; time git remote show origin;
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499762 bytes, ~124940 tokens
+  git-tracked files in tree: 117
   exported text files: 103, content files (tree only): 0, path only: 1
   largest exported:
        34503  LICENSE
@@ -14,12 +14,12 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499751 bytes, ~12493
        12515  app/src/main/java/com/github/kusl/meshnotes/core/Cbor.kt
        11887  README.md
 
-real	0m0.539s
-user	0m0.216s
-sys	0m0.334s
+real	0m0.568s
+user	0m0.219s
+sys	0m0.353s
 origin
 
-real	0m0.001s
+real	0m0.002s
 user	0m0.002s
 sys	0m0.000s
 * remote origin
@@ -32,29 +32,59 @@ sys	0m0.000s
   Local ref configured for 'git push':
     main pushes to main (fast-forwardable)
 
-real	0m0.506s
+real	0m0.496s
 user	0m0.007s
+sys	0m0.011s
+
+real	0m0.488s
+user	0m0.010s
 sys	0m0.010s
-Reusing configuration cache.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/home/kushal/.gradle/caches/modules-2/files-2.1/org.conscrypt/conscrypt-openjdk-uber/2.8.0/69c08720637bd82fa7c9c3bae7f3ab862b383555/conscrypt-openjdk-uber-2.8.0.jar)
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/llm/dump.txt
 
+no changes added to commit (use "git add" and/or "git commit -a")
+warning: in the working copy of 'docs/llm/dump.txt', CRLF will be replaced by LF the next time Git touches it
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   docs/llm/dump.txt
 
-BUILD SUCCESSFUL in 35s
-33 actionable tasks: 5 executed, 28 up-to-date
-Configuration cache entry reused.
+[main 8fd4801] run scripts
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+From github.com:kusl/mesh-notes
+ * branch            main       -> FETCH_HEAD
+Current branch main is up to date.
 
-real    0m35.186s
-user    0m1.149s
-sys     0m0.120s
+real	0m0.522s
+user	0m0.011s
+sys	0m0.019s
+Enumerating objects: 74, done.
+Counting objects: 100% (74/74), done.
+Delta compression using up to 16 threads
+Compressing objects: 100% (47/47), done.
+Writing objects: 100% (57/57), 12.75 KiB | 12.75 MiB/s, done.
+Total 57 (delta 27), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (27/27), completed with 8 local objects.
+To github.com:kusl/mesh-notes.git
+   166a714..8fd4801  main -> main
+
+real	0m1.581s
+user	0m0.014s
+sys	0m0.021s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branches:
+    dependabot/gradle/gradle-ecc56b089d tracked
+    main                                tracked
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+
+real	0m0.502s
+user	0m0.010s
+sys	0m0.005s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
-
-
-
-
-
-
-
-
