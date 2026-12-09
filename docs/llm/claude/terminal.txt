@@ -262,4 +262,8 @@ sys	0m0.025s
 real	0m0.450s
 user	0m0.009s
 sys	0m0.008s
+kushal@fedora:~/src/kotlin/mesh-notes$ git config user.name
+Claude
+kushal@fedora:~/src/kotlin/mesh-notes$ git config user.email
+noreply@anthropic.com
 kushal@fedora:~/src/kotlin/mesh-notes$ 
