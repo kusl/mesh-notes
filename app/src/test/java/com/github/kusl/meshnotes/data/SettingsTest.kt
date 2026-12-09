@@ -8,7 +8,7 @@ import org.junit.Test
 class SettingsTest {
 
     @Test
-    fun `sound, haptics and weather are on; sharing waits for consent`() {
+    fun `sound, haptics and weather are on, sharing waits for consent`() {
         val s = Settings()
         assertTrue(s.sound)
         assertTrue(s.haptics)
