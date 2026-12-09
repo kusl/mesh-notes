@@ -90,4 +90,95 @@ real	0m0.494s
 user	0m0.007s
 sys	0m0.006s
 kushal@fedora:~/src/kotlin/mesh-notes$ git apply ~/Downloads/0001-Open-text-and-links-shared-from-other-apps-in-a-new-.patch
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time git fetch; git status; git add .; git status; git commit --message "run scripts"; time git pull --rebase origin main --strategy-option=ours; time git push origin --all; time git remote show origin;
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 506554 bytes, ~126638 tokens
+  git-tracked files in tree: 120
+  exported text files: 106, content files (tree only): 0, path only: 1
+  largest exported:
+       34503  LICENSE
+       25495  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       23562  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       17850  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       17480  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       15993  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       13163  app/src/main/java/com/github/kusl/meshnotes/capture/SnapshotCapturer.kt
+       12515  app/src/main/java/com/github/kusl/meshnotes/core/Cbor.kt
+       12268  README.md
+
+real	0m0.545s
+user	0m0.228s
+sys	0m0.315s
+origin
+
+real	0m0.003s
+user	0m0.000s
+sys	0m0.003s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branches:
+    dependabot/gradle/gradle-ecc56b089d tracked
+    main                                tracked
+  Local ref configured for 'git push':
+    main pushes to main (fast-forwardable)
+
+real	0m0.548s
+user	0m0.009s
+sys	0m0.008s
+From github.com:kusl/mesh-notes
+ * [new tag]         v2026.12.09.1353 -> v2026.12.09.1353
+
+real	0m0.497s
+user	0m0.010s
+sys	0m0.012s
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/llm/dump.txt
+
+no changes added to commit (use "git add" and/or "git commit -a")
+warning: in the working copy of 'docs/llm/dump.txt', CRLF will be replaced by LF the next time Git touches it
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   docs/llm/dump.txt
+
+[main 9db25f8] run scripts
+ 1 file changed, 179 insertions(+), 9 deletions(-)
+From github.com:kusl/mesh-notes
+ * branch            main       -> FETCH_HEAD
+Current branch main is up to date.
+
+real	0m0.491s
+user	0m0.016s
+sys	0m0.012s
+Enumerating objects: 97, done.
+Counting objects: 100% (97/97), done.
+Delta compression using up to 16 threads
+Compressing objects: 100% (58/58), done.
+Writing objects: 100% (67/67), 20.18 KiB | 4.04 MiB/s, done.
+Total 67 (delta 27), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (27/27), completed with 16 local objects.
+To github.com:kusl/mesh-notes.git
+   1d50024..9db25f8  main -> main
+
+real	0m1.634s
+user	0m0.020s
+sys	0m0.016s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branches:
+    dependabot/gradle/gradle-ecc56b089d tracked
+    main                                tracked
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+
+real	0m0.482s
+user	0m0.005s
+sys	0m0.011s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
