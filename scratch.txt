@@ -1,0 +1,70 @@
+# Mesh Notes: Android Design Sketch
+
+## The idea
+
+A notes app that records more than text. Every note automatically captures whatever the phone can provide: GPS, motion and environment sensors, and weather for that location from Open-Meteo. Notes can then be shared with anyone nearby, and those people can pass them on, so everyone ends up holding everyone's notes. Each note is signed, so authorship can be verified.
+
+**Best-effort rule:** a note is always saved. If a permission is denied, GPS is unavailable, or there's no internet, the note still posts and the missing fields stay empty.
+
+**Feasibility:** all of this is possible on Android.
+
+## Note format
+
+Each note holds:
+
+- **ID:** UUIDv7, which sorts by creation time. Android has no built-in generator, so write one (about 15 lines) or use a library like `uuid-creator`.
+- **Author:** the public key.
+- **Text and timestamp.**
+- **Metadata:** every field nullable, with a reason when empty (denied, unavailable, offline), so "no GPS" isn't confused with "never asked".
+- **Key type and version:** lets you add new signature algorithms later.
+- **Signature:** over a canonical serialization (fixed field order, e.g. CBOR) so every phone verifies the same bytes.
+
+## Metadata capture
+
+- **Usually available:** GPS, accelerometer, gyroscope, magnetometer, light, orientation, battery, network state, pressure, step counter.
+- **Rare:** ambient temperature and humidity sensors, so the Open-Meteo weather lookup fills this in.
+- **Weather offline:** queue the lookup and fill it in later. To keep signatures valid, either sign only what was captured at write time, or store late data as a separate signed annotation tied to the note ID.
+- **Size:** take one snapshot per note, not continuous streams.
+
+## Identity and signing
+
+- Generate a keypair on each install. Your identity is your public key.
+- **P-256 (ECDSA):** hardware-backed in the Android Keystore on all devices, and still NIST-approved.
+- **Ed25519:** simpler and safer to implement, but Keystore support is newer and varies, so use Tink or libsodium. It's also NIST-approved.
+- **Long term:** both fall to quantum computers. NIST's draft plan phases out classical elliptic-curve signatures around 2030 to 2035, hence the key type and version field.
+- Offer a key export or backup, since losing the phone means losing the identity.
+
+## Deduplication
+
+- Key each note by **(author public key, UUID)**, not UUID alone, so no one can reuse your UUID with different content.
+- Verify the signature on receipt and drop anything that fails.
+- Make notes immutable. An edit is a new version that references the original.
+
+## Sharing
+
+- On contact, two phones swap lists of note IDs and send only what's missing.
+- The same exchange handles relaying, so notes spread through the group, even between people who never met.
+- **Transport options:**
+  - Nearby Connections: easiest, but needs Google Play Services.
+  - Wi-Fi Direct, BLE, or local Wi-Fi (NsdManager plus a small HTTP server): fully open.
+- Add a QR code or "tap to share" fallback to make pairing easy.
+
+## Android constraints
+
+- Permissions needed: location, nearby devices, notifications. Each can be denied, which the best-effort design already handles.
+- Background sensors and discovery need a foreground service, with some battery cost.
+
+## Open problems
+
+- **Privacy:** GPS plus a timestamp on every note, relayed through strangers' phones, builds a location diary of everyone involved. Suggested defaults:
+  - Coarse location unless the user chooses otherwise.
+  - A per-note "strip fields before sharing" option.
+  - Careful thought about whether to relay at all. If you do, the signed fields can't be edited, so stripping means sharing an unsigned or re-signed copy.
+- **Deletion:** a delete is a tombstone that must spread too, and you can't force other phones to honor it.
+- **Trust:** a valid signature proves who wrote a note, not that the contents are true.
+
+## Suggested first build
+
+1. Local notes with metadata capture and signing.
+2. Pairwise sync between two phones.
+3. Relaying, then privacy controls.

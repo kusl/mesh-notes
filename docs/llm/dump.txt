@@ -1,0 +1,296 @@
+# myslots export 2026-12-09T11:15:30Z
+# Full text of source, config and README. Content files: file tree only. Binary files: path only.
+
+## File Tree (git-tracked)
+(none)
+
+## Files
+
+==> .gitattributes <==
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+
+==> .gitignore <==
+*.apk
+*.aab
+*.aar
+*.ap_
+*.dex
+.gradle/
+.kotlin/
+/build/
+/app/build/
+/build-logic/build/
+/build-logic/.gradle/
+/build-logic/.kotlin/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+Thumbs.db
+*.jks
+*.keystore
+release.keystore
+release.keystore.base64
+keystore.properties
+local.properties
+password.sh
+password.log
+
+==> export.sh <==
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly PROJECT="myslots"
+readonly CONTENT_PREFIX="content/"
+readonly SKIP_GLOBS=("docs/*")
+FULL=0
+
+usage() {
+    cat <<USAGE
+Usage: bash export.sh [-o FILE] [-f] [-- PATHSPEC...]
+
+Writes an LLM context dump of the repository (default: docs/llm/dump.txt).
+
+  File Tree                all git-tracked files (including ${CONTENT_PREFIX})
+  Source, config, docs     full text (excluding docs/ and ${CONTENT_PREFIX})
+  ${CONTENT_PREFIX}                 file tree only (excluded from dump text)
+  Binary files             path only
+
+  -o, --output FILE   write to FILE
+  -f, --full          include text files inside ${CONTENT_PREFIX} too
+  -h, --help          show this help
+
+PATHSPECs are passed to git ls-files to narrow the export:
+
+  bash export.sh -- app build-logic .github
+  bash export.sh -- ':!*Test*'
+  bash export.sh -f -o /tmp/book.txt -- content/books/my-book
+USAGE
+}
+
+matches_any() {
+    local path="$1" glob
+    shift
+    for glob in "$@"; do
+        [[ "$path" == $glob ]] && return 0
+    done
+    return 1
+}
+
+is_text() {
+    [[ ! -s "$1" ]] || LC_ALL=C grep -qI '' "$1"
+}
+
+classify() {
+    local path="$1"
+    if [[ "$path" == "$OUTPUT_REL" ]] || matches_any "$path" "${SKIP_GLOBS[@]}"; then
+        echo skip
+    elif [[ "$path" == "$CONTENT_PREFIX"* ]] && (( ! FULL )); then
+        echo content
+    elif ! is_text "$path"; then
+        echo binary
+    else
+        echo full
+    fi
+}
+
+render_tree() {
+    awk -F'/' '
+    {
+        matched = 1
+        for (i = 1; i <= NF; i++) {
+            if (matched && i < NF && i < prev_len && $i == prev[i]) {
+                continue
+            }
+            matched = 0
+            indent = ""
+            for (j = 1; j < i; j++) indent = indent "  "
+            printf "%s%s%s\n", indent, $i, (i < NF ? "/" : "")
+        }
+        delete prev
+        for (i = 1; i <= NF; i++) prev[i] = $i
+        prev_len = NF
+    }'
+}
+
+emit_file() {
+    printf '==> %s <==\n' "$1"
+    cat "$1"
+    [[ -z "$(tail -c 1 "$1")" ]] || echo
+    echo
+}
+
+write_dump() {
+    echo "# ${PROJECT} export $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    if (( FULL )); then
+        echo "# Full text of source, config, docs and content text files. Binary files: path only."
+    else
+        echo "# Full text of source, config and README. Content files: file tree only. Binary files: path only."
+    fi
+    echo
+
+    echo "## File Tree (git-tracked)"
+    if (( ${#TRACKED_FILES[@]} )); then
+        printf '%s\n' "${TRACKED_FILES[@]}" | render_tree
+    else
+        echo "(none)"
+    fi
+    echo
+
+    if (( ${#LISTED_FILES[@]} )); then
+        echo "## Path only"
+        printf '%s\n' "${LISTED_FILES[@]}"
+        echo
+    fi
+
+    echo "## Files"
+    echo
+    if (( ${#TEXT_FILES[@]} )); then
+        local path
+        for path in "${TEXT_FILES[@]}"; do
+            emit_file "$path"
+        done
+    fi
+}
+
+report() {
+    local bytes
+    bytes=$(wc -c < "$OUTPUT")
+    {
+        echo "Wrote ${OUTPUT}: ${bytes} bytes, ~$((bytes / 4)) tokens"
+        echo "  git-tracked files in tree: ${#TRACKED_FILES[@]}"
+        echo "  exported text files: ${#TEXT_FILES[@]}, content files (tree only): ${CONTENT_COUNT}, path only: ${#LISTED_FILES[@]}"
+        if (( ${#TEXT_FILES[@]} )); then
+            echo "  largest exported:"
+            local path
+            for path in "${TEXT_FILES[@]}"; do
+                printf '%s\t%s\n' "$(wc -c < "$path")" "$path"
+            done | sort -rn | head -n 10 | awk -F'\t' '{ printf "    %8d  %s\n", $1, $2 }'
+        fi
+    } >&2
+}
+
+main() {
+    local output="" path kind
+    local -a pathspecs=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -o|--output) output="$(realpath -m "$2")"; shift 2 ;;
+            -f|--full) FULL=1; shift ;;
+            -h|--help) usage; exit 0 ;;
+            --) shift; pathspecs=("$@"); break ;;
+            *) usage >&2; exit 1 ;;
+        esac
+    done
+
+    cd "$(git rev-parse --show-toplevel)"
+    OUTPUT="${output:-$PWD/docs/llm/dump.txt}"
+    OUTPUT_REL="$(realpath -m --relative-to="$PWD" "$OUTPUT")"
+
+    TRACKED_FILES=()
+    TEXT_FILES=()
+    LISTED_FILES=()
+    CONTENT_COUNT=0
+
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        TRACKED_FILES+=("$path")
+    done < <(git ls-files -- "${pathspecs[@]}" | LC_ALL=C sort -u)
+
+    while IFS= read -r path; do
+        [[ -f "$path" ]] || continue
+        kind="$(classify "$path")"
+        case "$kind" in
+            skip) ;;
+            content) ((CONTENT_COUNT += 1)) ;;
+            binary) LISTED_FILES+=("$path") ;;
+            full) TEXT_FILES+=("$path") ;;
+        esac
+    done < <(git ls-files --cached --others --exclude-standard -- "${pathspecs[@]}" | LC_ALL=C sort -u)
+
+    mkdir -p "$(dirname "$OUTPUT")"
+    write_dump > "$OUTPUT"
+    report
+}
+
+main "$@"
+
+==> scratch.txt <==
+# Mesh Notes: Android Design Sketch
+
+## The idea
+
+A notes app that records more than text. Every note automatically captures whatever the phone can provide: GPS, motion and environment sensors, and weather for that location from Open-Meteo. Notes can then be shared with anyone nearby, and those people can pass them on, so everyone ends up holding everyone's notes. Each note is signed, so authorship can be verified.
+
+**Best-effort rule:** a note is always saved. If a permission is denied, GPS is unavailable, or there's no internet, the note still posts and the missing fields stay empty.
+
+**Feasibility:** all of this is possible on Android.
+
+## Note format
+
+Each note holds:
+
+- **ID:** UUIDv7, which sorts by creation time. Android has no built-in generator, so write one (about 15 lines) or use a library like `uuid-creator`.
+- **Author:** the public key.
+- **Text and timestamp.**
+- **Metadata:** every field nullable, with a reason when empty (denied, unavailable, offline), so "no GPS" isn't confused with "never asked".
+- **Key type and version:** lets you add new signature algorithms later.
+- **Signature:** over a canonical serialization (fixed field order, e.g. CBOR) so every phone verifies the same bytes.
+
+## Metadata capture
+
+- **Usually available:** GPS, accelerometer, gyroscope, magnetometer, light, orientation, battery, network state, pressure, step counter.
+- **Rare:** ambient temperature and humidity sensors, so the Open-Meteo weather lookup fills this in.
+- **Weather offline:** queue the lookup and fill it in later. To keep signatures valid, either sign only what was captured at write time, or store late data as a separate signed annotation tied to the note ID.
+- **Size:** take one snapshot per note, not continuous streams.
+
+## Identity and signing
+
+- Generate a keypair on each install. Your identity is your public key.
+- **P-256 (ECDSA):** hardware-backed in the Android Keystore on all devices, and still NIST-approved.
+- **Ed25519:** simpler and safer to implement, but Keystore support is newer and varies, so use Tink or libsodium. It's also NIST-approved.
+- **Long term:** both fall to quantum computers. NIST's draft plan phases out classical elliptic-curve signatures around 2030 to 2035, hence the key type and version field.
+- Offer a key export or backup, since losing the phone means losing the identity.
+
+## Deduplication
+
+- Key each note by **(author public key, UUID)**, not UUID alone, so no one can reuse your UUID with different content.
+- Verify the signature on receipt and drop anything that fails.
+- Make notes immutable. An edit is a new version that references the original.
+
+## Sharing
+
+- On contact, two phones swap lists of note IDs and send only what's missing.
+- The same exchange handles relaying, so notes spread through the group, even between people who never met.
+- **Transport options:**
+  - Nearby Connections: easiest, but needs Google Play Services.
+  - Wi-Fi Direct, BLE, or local Wi-Fi (NsdManager plus a small HTTP server): fully open.
+- Add a QR code or "tap to share" fallback to make pairing easy.
+
+## Android constraints
+
+- Permissions needed: location, nearby devices, notifications. Each can be denied, which the best-effort design already handles.
+- Background sensors and discovery need a foreground service, with some battery cost.
+
+## Open problems
+
+- **Privacy:** GPS plus a timestamp on every note, relayed through strangers' phones, builds a location diary of everyone involved. Suggested defaults:
+  - Coarse location unless the user chooses otherwise.
+  - A per-note "strip fields before sharing" option.
+  - Careful thought about whether to relay at all. If you do, the signed fields can't be edited, so stripping means sharing an unsigned or re-signed copy.
+- **Deletion:** a delete is a tombstone that must spread too, and you can't force other phones to honor it.
+- **Trust:** a valid signature proves who wrote a note, not that the contents are true.
+
+## Suggested first build
+
+1. Local notes with metadata capture and signing.
+2. Pairwise sync between two phones.
+3. Relaying, then privacy controls.
+
