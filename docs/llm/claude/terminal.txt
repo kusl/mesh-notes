@@ -43,3 +43,18 @@ user    0m0.011s
 sys     0m0.034s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
 
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh 
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 5588 bytes, ~1397 tokens
+  git-tracked files in tree: 9
+  exported text files: 3, content files (tree only): 0, path only: 0
+  largest exported:
+        4795  export.sh
+         323  .gitignore
+          95  .gitattributes
+
+real    0m0.056s
+user    0m0.016s
+sys     0m0.029s
+kushal@fedora:~/src/kotlin/mesh-notes$ 
+
+

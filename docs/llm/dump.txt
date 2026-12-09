@@ -1,4 +1,4 @@
-# myslots export 2026-12-09T11:28:27Z
+# myslots export 2026-12-09T12:05:34Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -8,6 +8,10 @@ docs/
   llm/
     claude/
       1.md
+      2.md
+      3.md
+      4.md
+      terminal.txt
     dump.txt
 export.sh
 
