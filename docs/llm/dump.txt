@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-09T12:54:53Z
+# myslots export 2026-12-09T13:03:31Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -148,6 +148,7 @@ docs/
       2.md
       3.md
       4.md
+      5.md
       terminal.txt
       zipped/
         mesh-notes.tar.gz
@@ -10710,7 +10711,7 @@ plugins {
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly PROJECT="mesh-notes"
+readonly PROJECT="myslots"
 readonly CONTENT_PREFIX="content/"
 readonly SKIP_GLOBS=("docs/*")
 FULL=0
