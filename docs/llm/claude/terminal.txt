@@ -175,4 +175,91 @@ sys	0m0.002s
 real	0m0.560s
 user	0m0.007s
 sys	0m0.010s
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time git fetch; git status; git add .; git status; git commit --message "run scripts"; time git pull --rebase origin main --strategy-option=ours; time git push origin --all; time git remote show origin;
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 499414 bytes, ~124853 tokens
+  git-tracked files in tree: 113
+  exported text files: 103, content files (tree only): 0, path only: 1
+  largest exported:
+       34503  LICENSE
+       25495  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       23562  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       17850  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       16959  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       15993  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       13163  app/src/main/java/com/github/kusl/meshnotes/capture/SnapshotCapturer.kt
+       12515  app/src/main/java/com/github/kusl/meshnotes/core/Cbor.kt
+       11887  README.md
+
+real	0m0.514s
+user	0m0.224s
+sys	0m0.309s
+origin
+
+real	0m0.001s
+user	0m0.001s
+sys	0m0.000s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branch:
+    main tracked
+  Local ref configured for 'git push':
+    main pushes to main (local out of date)
+
+real	0m0.508s
+user	0m0.009s
+sys	0m0.005s
+
+real	0m0.508s
+user	0m0.009s
+sys	0m0.011s
+On branch main
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/llm/dump.txt
+
+no changes added to commit (use "git add" and/or "git commit -a")
+warning: in the working copy of 'docs/llm/dump.txt', CRLF will be replaced by LF the next time Git touches it
+On branch main
+Changes to be committed:
+  (use "git restore --staged <file>..." to unstage)
+	modified:   docs/llm/dump.txt
+
+[main b031d30] run scripts
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+From github.com:kusl/mesh-notes
+ * branch            main       -> FETCH_HEAD
+Successfully rebased and updated refs/heads/main.
+
+real	0m0.602s
+user	0m0.061s
+sys	0m0.067s
+Enumerating objects: 200, done.
+Counting objects: 100% (200/200), done.
+Delta compression using up to 16 threads
+Compressing objects: 100% (183/183), done.
+Writing objects: 100% (193/193), 775.99 KiB | 33.74 MiB/s, done.
+Total 193 (delta 40), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (40/40), completed with 1 local object.
+To github.com:kusl/mesh-notes.git
+   ebf9c94..ea2925c  main -> main
+
+real	0m1.819s
+user	0m0.062s
+sys	0m0.025s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branch:
+    main tracked
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+
+real	0m0.450s
+user	0m0.009s
+sys	0m0.008s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
