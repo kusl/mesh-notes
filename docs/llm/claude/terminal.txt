@@ -22,4 +22,23 @@ kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-lin
 real	0m0.013s
 user	0m0.000s
 sys	0m0.008s
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh 
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 728825 bytes, ~182206 tokens
+  git-tracked files in tree: 146
+  exported text files: 128, content files (tree only): 0, path only: 1
+  largest exported:
+       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       34503  LICENSE
+       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
+       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
+       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
+
+real	0m1.648s
+user	0m0.315s
+sys	0m0.387s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
