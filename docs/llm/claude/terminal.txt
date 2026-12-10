@@ -292,4 +292,57 @@ kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix
 real	0m0.002s
 user	0m0.001s
 sys	0m0.001s
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730466 bytes, ~182616 tokens
+  git-tracked files in tree: 153
+  exported text files: 128, content files (tree only): 0, path only: 1
+  largest exported:
+       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       34503  LICENSE
+       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
+       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
+       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
+
+real	0m0.661s
+user	0m0.299s
+sys	0m0.380s
+origin
+
+real	0m0.002s
+user	0m0.000s
+sys	0m0.002s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branches:
+    dependabot/gradle/gradle-ecc56b089d tracked
+    main                                tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (fast-forwardable)
+
+real	0m0.520s
+user	0m0.009s
+sys	0m0.005s
+Reusing configuration cache.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.robolectric.nativeruntime.DefaultNativeRuntimeLoader in an unnamed module
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+BUILD SUCCESSFUL in 12s
+33 actionable tasks: 2 executed, 31 up-to-date
+Configuration cache entry reused.
+
+real    0m12.536s
+user    0m1.067s
+sys     0m0.145s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
