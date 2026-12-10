@@ -287,4 +287,9 @@ Configuration cache entry reused.
 real    0m10.861s
 user    0m1.056s
 sys     0m0.148s
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-feed-test-2.patch
+
+real	0m0.002s
+user	0m0.001s
+sys	0m0.001s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
