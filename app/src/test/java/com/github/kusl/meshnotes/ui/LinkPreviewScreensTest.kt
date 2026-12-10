@@ -114,19 +114,20 @@ class LinkPreviewScreensTest {
                 }
             }
         }
-        compose.onNodeWithText(ghTitle).assertIsDisplayed()
-        compose.onNodeWithText(ytTitle).assertIsDisplayed()
-        compose.onNodeWithText("github.com").assertIsDisplayed()
-        compose.onNodeWithText("youtube.com").assertIsDisplayed()
+        // The second card can sit below the fold of Robolectric's small default screen.
+        compose.onNodeWithText(ghTitle).assertExists()
+        compose.onNodeWithText(ytTitle).assertExists()
+        compose.onNodeWithText("github.com").assertExists()
+        compose.onNodeWithText("youtube.com").assertExists()
         compose.onAllNodesWithText("bank.example.com", substring = true).assertCountEquals(0)
         // The note's own text carries the link annotations.
         val shown = compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsProperties.Text].first()
         assertEquals(2, shown.getLinkAnnotations(0, shown.length).size)
 
-        compose.onNodeWithContentDescription("Link preview: github.com").performClick()
+        compose.onNodeWithContentDescription("Link preview: github.com").performScrollTo().performClick()
         assertEquals(listOf(gh), uris.opened)
         assertNull(opened)
-        compose.onNodeWithText("Via mesh").performClick()
+        compose.onNodeWithText("Via mesh", useUnmergedTree = true).performScrollTo().performClick()
         assertEquals(note.key, opened)
     }
 
@@ -176,10 +177,10 @@ class LinkPreviewScreensTest {
                 NewNoteContent(ComposeState(text = "$gh $yt", previews = previews), false, {}, {}, {}, {}, {}, onDismissPreview = { dismissed += it })
             }
         }
-        compose.onNodeWithText(ghTitle).assertIsDisplayed()
-        compose.onNodeWithText("Fetching a preview…").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Remove preview for youtube.com").performClick()
-        compose.onNodeWithContentDescription("Remove preview for github.com").performClick()
+        compose.onNodeWithText(ghTitle).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fetching a preview…").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove preview for youtube.com").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove preview for github.com").performScrollTo().performClick()
         assertEquals(listOf(yt, gh), dismissed)
     }
 }

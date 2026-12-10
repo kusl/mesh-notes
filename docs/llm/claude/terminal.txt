@@ -136,7 +136,21 @@ Configuration cache entry reused.
 real    0m41.352s
 user    0m1.516s
 sys     0m0.219s
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-recursive-types.patch
+error: can't open patch '/home/kushal/Downloads/mesh-notes-fix-recursive-types.patch': No such file or directory
+
+real    0m0.002s
+user	0m0.000s
+sys	0m0.002s
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-recursive-types.patch
+error: can't open patch '/home/kushal/Downloads/mesh-notes-fix-recursive-types.patch': No such file or directory
+
+real	0m0.002s
+user	0m0.000s
+sys	0m0.002s
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-tests.patch
+
+real	0m0.006s
+user	0m0.000s
+sys	0m0.003s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
-
-
-

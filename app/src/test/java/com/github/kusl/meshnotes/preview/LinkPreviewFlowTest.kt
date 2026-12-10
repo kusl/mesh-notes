@@ -109,8 +109,8 @@ class LinkPreviewFlowTest {
         assertEquals(listOf(yt), active.map { it.url })
         assertEquals("youtube.com", active.single().content.domain)
         assertEquals(emptySet<String>(), store.queuedPreviewUrls(note.key))
-        // A permanent failure needs no retry.
-        s.afterPost(note.key, note.note.body.text, mapOf(gh to DraftPreview.Failed("HTTP 404", permanent = true)), emptySet())
+        // A permanent failure needs no retry (yt is dismissed here: it already has its preview).
+        s.afterPost(note.key, note.note.body.text, mapOf(gh to DraftPreview.Failed("HTTP 404", permanent = true)), dismissed = setOf(yt))
         assertEquals(emptySet<String>(), store.queuedPreviewUrls(note.key))
     }
 

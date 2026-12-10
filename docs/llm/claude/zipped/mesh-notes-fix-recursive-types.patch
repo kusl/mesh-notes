@@ -1,0 +1,23 @@
+diff --git a/app/src/main/java/com/github/kusl/meshnotes/MeshNotesApp.kt b/app/src/main/java/com/github/kusl/meshnotes/MeshNotesApp.kt
+index 6b0df5b..5b8fc8c 100644
+--- a/app/src/main/java/com/github/kusl/meshnotes/MeshNotesApp.kt
++++ b/app/src/main/java/com/github/kusl/meshnotes/MeshNotesApp.kt
+@@ -88,7 +88,8 @@ class AppContainer(
+     // Only this phone's own notes ever cause a request to a linked site; received previews never do.
+     private val previewFetcher = LinkPreviewFetcher(SystemDns, PublicAddressPolicy, UrlConnectionTransport(PublicAddressPolicy), imageTranscoder)
+ 
+-    val linkPreviews = LinkPreviewService(
++    // Explicit types: these two refer to each other, which inference can't resolve.
++    val linkPreviews: LinkPreviewService = LinkPreviewService(
+         store = store,
+         blobs = blobs,
+         fetcher = { url -> runInterruptible(Dispatchers.IO) { previewFetcher.fetch(url) } },
+@@ -98,7 +99,7 @@ class AppContainer(
+         onQueued = { previewQueue.trigger() },
+     )
+ 
+-    val previewQueue = LinkPreviewQueue(
++    val previewQueue: LinkPreviewQueue = LinkPreviewQueue(
+         store = store,
+         service = linkPreviews,
+         me = { (identity.state.value as? IdentityState.Ready)?.publicKey },

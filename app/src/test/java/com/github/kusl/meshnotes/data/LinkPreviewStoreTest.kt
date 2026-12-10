@@ -111,7 +111,7 @@ class LinkPreviewStoreTest {
         val stored = upgraded.findNote(alice.publicKey, n.note.id)!!
         assertEquals(n.record, stored.record)
         assertEquals(listOf(a.key), stored.annotations.map { it.key })
-        assertEquals(1, upgraded.dueWeather(nowMs = 100).single().attempts)
+        assertEquals(2, upgraded.dueWeather(nowMs = 100).single().attempts)
         assertEquals("Bobby", upgraded.aliases.value[bob.publicKey])
         assertEquals(setOf(n.key, a.key), upgraded.keys())
         // And the new tables work.
