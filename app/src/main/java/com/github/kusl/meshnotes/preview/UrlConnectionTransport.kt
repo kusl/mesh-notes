@@ -88,7 +88,11 @@ class GuardedSslSocketFactory(private val delegate: SSLSocketFactory, private va
 
     private fun check(address: InetAddress?, socket: Socket?) {
         if (address != null && policy.isAllowed(address)) return
-        runCatching { socket?.close() }
+        try {
+            socket?.close()
+        } catch (e: java.io.IOException) {
+            // Already refusing it; a failed close changes nothing.
+        }
         throw FetchException("Refused to connect to a non-public address (${address?.hostAddress})", permanent = true)
     }
 }

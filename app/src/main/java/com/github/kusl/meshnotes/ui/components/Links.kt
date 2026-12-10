@@ -92,7 +92,13 @@ fun LinkPreviewCard(
         if (thumbnail == null && sha != null) value = loader.load(sha)
     }
     OutlinedCard(
-        onClick = { runCatching { uriHandler.openUri(openable(content.url)) } },
+        onClick = {
+            try {
+                uriHandler.openUri(openable(content.url))
+            } catch (e: Exception) {
+                // No app can open it (ActivityNotFoundException); nothing else to do from a card.
+            }
+        },
         modifier = modifier.fillMaxWidth().semantics { contentDescription = "Link preview: ${content.domain}" },
         shape = RoundedCornerShape(14.dp),
     ) {

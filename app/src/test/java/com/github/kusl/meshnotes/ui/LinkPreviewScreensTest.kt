@@ -4,9 +4,14 @@ import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.LinkAnnotation
 import com.github.kusl.meshnotes.core.FakeDns
 import com.github.kusl.meshnotes.core.FakeTranscoder
@@ -124,11 +130,16 @@ class LinkPreviewScreensTest {
         val shown = compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsProperties.Text].first()
         assertEquals(2, shown.getLinkAnnotations(0, shown.length).size)
 
-        compose.onNodeWithContentDescription("Link preview: github.com").performScrollTo().performClick()
+        // Fire each click action directly rather than tapping coordinates inside nested clickables.
+        compose.onNode(hasContentDescription("Link preview: github.com") and hasClickAction(), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf(gh), uris.opened)
         assertNull(opened)
-        compose.onNodeWithText("Via mesh", useUnmergedTree = true).performScrollTo().performClick()
+        // The feed card itself: the clickable that holds the note's header, not a preview card.
+        compose.onNode(hasClickAction() and hasAnyDescendant(hasText("Via mesh")) and !hasContentDescription("Link preview", substring = true), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(note.key, opened)
+        assertEquals(listOf(gh), uris.opened)
     }
 
     @Test
