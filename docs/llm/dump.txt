@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-09T14:03:06Z
+# mesh-notes export 2026-12-10T12:40:12Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -148,6 +148,10 @@ docs/
   llm/
     claude/
       1.md
+      10.md
+      11.md
+      12.md
+      13.md
       2.md
       3.md
       4.md
