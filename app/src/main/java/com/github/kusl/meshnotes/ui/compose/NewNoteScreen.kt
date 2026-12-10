@@ -1,6 +1,7 @@
 package com.github.kusl.meshnotes.ui.compose
 
 import android.Manifest
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,12 +32,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -59,7 +63,12 @@ import com.github.kusl.meshnotes.core.WeatherReading
 import com.github.kusl.meshnotes.identity.IdentityState
 import com.github.kusl.meshnotes.notes.PostResult
 import com.github.kusl.meshnotes.notes.Prefetch
+import com.github.kusl.meshnotes.preview.DraftPreview
+import com.github.kusl.meshnotes.preview.DraftsState
+import com.github.kusl.meshnotes.preview.PreviewDrafts
 import com.github.kusl.meshnotes.ui.Format
+import com.github.kusl.meshnotes.ui.components.LinkPreviewCard
+import com.github.kusl.meshnotes.ui.components.PreviewStatusRow
 import com.github.kusl.meshnotes.ui.components.ReadinessChip
 import com.github.kusl.meshnotes.ui.components.ScreenTitle
 import com.github.kusl.meshnotes.ui.theme.Palette
@@ -98,11 +107,20 @@ data class ComposeState(
     val error: String? = null,
     val identityReady: Boolean = true,
     val locationPermission: Boolean = true,
+    /** Link previews prefetched while typing: unsigned, in memory, until the note is posted. */
+    val previews: DraftsState = DraftsState(),
+    val linkPreviewsOn: Boolean = true,
 )
 
 class ComposeViewModel(private val container: AppContainer) : ViewModel() {
     private val _state = MutableStateFlow(ComposeState())
     private var prefetchJob: Job? = null
+    private val drafts = PreviewDrafts(
+        scope = viewModelScope,
+        fetch = container.linkPreviews::fetch,
+        enabled = { container.settings.state.value.linkPreviews },
+        online = container.capturer::isOnline,
+    )
 
     val state: StateFlow<ComposeState> = _state.asStateFlow()
 
@@ -111,15 +129,24 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.identity.state.collect { s -> _state.update { it.copy(identityReady = s is IdentityState.Ready) } }
         }
+        viewModelScope.launch { drafts.state.collect { d -> _state.update { it.copy(previews = d) } } }
+        viewModelScope.launch { container.settings.state.collect { s -> _state.update { it.copy(linkPreviewsOn = s.linkPreviews) } } }
     }
 
     fun setText(text: String) {
         _state.update { it.copy(text = text.take(Records.MAX_TEXT_LENGTH)) }
+        drafts.onText(_state.value.text)
     }
 
     /** Text shared from another app goes after anything already typed; nothing is posted until the user taps Post. */
     fun addShared(shared: String) {
         _state.update { it.copy(text = SharedText.append(it.text, shared), lastPostSummary = null) }
+        drafts.onText(_state.value.text)
+    }
+
+    /** The author doesn't want a preview for [url] on this note: it is neither fetched again nor signed. */
+    fun dismissPreview(url: String) {
+        drafts.dismiss(url)
     }
 
     /** Fetches location, then weather for this hour, while the user types; posting reuses them. */
@@ -162,6 +189,15 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                 is PostResult.Posted -> {
                     container.feedback.posted()
                     val body = result.note.note.body
+                    // The note is already signed and saved. Previews follow without ever holding it up:
+                    // ready drafts are signed now, the rest wait in the queue for the network.
+                    val snapshot = drafts.state.value
+                    drafts.reset()
+                    if (container.settings.state.value.linkPreviews) {
+                        container.scope.launch {
+                            container.linkPreviews.afterPost(result.note.key, body.text, snapshot.drafts, snapshot.dismissed)
+                        }
+                    }
                     _state.update {
                         it.copy(
                             text = "",
@@ -223,6 +259,7 @@ fun NewNoteRoute(container: AppContainer) {
             )
         },
         onDismissError = vm::dismissError,
+        onDismissPreview = vm::dismissPreview,
     )
 }
 
@@ -236,6 +273,7 @@ fun NewNoteContent(
     onRefresh: () -> Unit,
     onAskPermissions: () -> Unit,
     onDismissError: () -> Unit,
+    onDismissPreview: (String) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -252,6 +290,7 @@ fun NewNoteContent(
                     shape = RoundedCornerShape(18.dp),
                     supportingText = { Text("${state.text.length} / ${Records.MAX_TEXT_LENGTH}") },
                 )
+                DraftPreviews(state.previews, state.linkPreviewsOn, onDismissPreview, Modifier.padding(horizontal = 16.dp))
                 Text(
                     "THIS NOTE WILL CARRY",
                     style = MaterialTheme.typography.labelMedium,
@@ -304,6 +343,30 @@ fun NewNoteContent(
             text = { Text(message) },
             confirmButton = { TextButton(onClick = onDismissError) { Text("OK") } },
         )
+    }
+}
+
+/** The composer's preview cards, one per link, each with a dismiss button. */
+@Composable
+private fun DraftPreviews(previews: DraftsState, enabled: Boolean, onDismiss: (String) -> Unit, modifier: Modifier = Modifier) {
+    val urls = previews.urls.filter { it !in previews.dismissed }
+    if (urls.isEmpty() || !enabled) return
+    Column(modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (url in urls) key(url) {
+            when (val draft = previews.drafts[url]) {
+                is DraftPreview.Ready -> {
+                    val webp = draft.fetched.thumbnail?.webp
+                    val bitmap: ImageBitmap? = remember(webp) { webp?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                    LinkPreviewCard(draft.fetched.content, thumbnail = bitmap, onRemove = { onDismiss(url) })
+                }
+                is DraftPreview.Failed -> PreviewStatusRow(
+                    url,
+                    if (draft.permanent) "No preview: ${draft.message}" else "The preview will be fetched after posting.",
+                    { onDismiss(url) },
+                )
+                DraftPreview.Loading, null -> PreviewStatusRow(url, "Fetching a preview…", { onDismiss(url) })
+            }
+        }
     }
 }
 

@@ -115,6 +115,21 @@ fun SettingsCards(settings: Settings, edit: ((Settings) -> Settings) -> Unit) {
             enabled = settings.sharingEnabled && settings.sharingConsent,
         )
     }
+    SectionCard(title = "Links") {
+        SwitchRow(
+            "Link previews",
+            "Fetch a title, description and small picture for https:// links in your own notes, signed and shared with the note. " +
+                "Only your phone contacts the linked site. Off: no new previews; ones already here still show.",
+            settings.linkPreviews,
+            { on -> edit { it.copy(linkPreviews = on) } },
+        )
+        SwitchRow(
+            "Sync preview images",
+            "Download preview pictures from nearby phones and keep them from imported files. Off: previews show without pictures.",
+            settings.syncPreviewImages,
+            { on -> edit { it.copy(syncPreviewImages = on) } },
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

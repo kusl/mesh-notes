@@ -17,4 +17,9 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 506602 bytes, ~12665
 real	0m0.530s
 user	0m0.245s
 sys	0m0.301s
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-link-previews.patch
+
+real	0m0.013s
+user	0m0.000s
+sys	0m0.008s
 kushal@fedora:~/src/kotlin/mesh-notes$ 

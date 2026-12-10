@@ -1,5 +1,6 @@
 package com.github.kusl.meshnotes.ui
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
@@ -30,12 +31,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,12 +50,16 @@ import com.github.kusl.meshnotes.core.RecordKey
 import com.github.kusl.meshnotes.core.RecordType
 import com.github.kusl.meshnotes.core.Uuid7
 import com.github.kusl.meshnotes.share.ImportState
+import com.github.kusl.meshnotes.ui.components.LocalThumbnailLoader
+import com.github.kusl.meshnotes.ui.components.ThumbnailLoader
 import com.github.kusl.meshnotes.ui.compose.NewNoteRoute
 import com.github.kusl.meshnotes.ui.detail.NoteDetailRoute
 import com.github.kusl.meshnotes.ui.feed.FeedRoute
 import com.github.kusl.meshnotes.ui.mesh.MeshRoute
 import com.github.kusl.meshnotes.ui.settings.SettingsRoute
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withContext
 
 /** The four main destinations; a note's detail opens over whichever one is showing. */
 enum class Tab(val label: String, @DrawableRes val icon: Int) {
@@ -75,6 +83,19 @@ private fun restoreKey(text: String): RecordKey? = runCatching {
  */
 @Composable
 fun AppRoot(container: AppContainer) {
+    // Preview thumbnails come from the private, hash-checked cache; nothing is fetched to show them.
+    val thumbnails = remember(container) {
+        ThumbnailLoader { sha256 ->
+            container.blobs.get(sha256)?.let { bytes ->
+                withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalThumbnailLoader provides thumbnails) { AppContent(container) }
+}
+
+@Composable
+private fun AppContent(container: AppContainer) {
     var tabName by rememberSaveable { mutableStateOf(Tab.FEED.name) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var openBackup by rememberSaveable { mutableStateOf(false) }

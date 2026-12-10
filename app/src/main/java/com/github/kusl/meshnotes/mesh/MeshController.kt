@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.github.kusl.meshnotes.core.Logger
+import com.github.kusl.meshnotes.data.BlobStore
 import com.github.kusl.meshnotes.data.IngestResult
 import com.github.kusl.meshnotes.data.NoteStore
 import com.github.kusl.meshnotes.data.RecordIngest
@@ -73,6 +74,7 @@ class MeshController(
     private val context: Context,
     private val store: NoteStore,
     ingest: RecordIngest,
+    blobs: BlobStore,
     private val settings: StateFlow<Settings>,
     private val fingerprint: () -> String,
     private val scope: CoroutineScope,
@@ -87,8 +89,8 @@ class MeshController(
     private val peers = HashMap<String, DiscoveredPeer>()
     private val syncLock = Mutex()
     private val suffix = Integer.toHexString(SecureRandom().nextInt(0x10000)).padStart(4, '0')
-    private val client = SyncClient(store, ingest)
-    private val server = MeshServer(store, ingest, { _state.value.nodeName }, scope) { peer, result -> received(peer, result) }
+    private val client = SyncClient(store, ingest, blobs) { settings.value }
+    private val server = MeshServer(store, ingest, blobs, { settings.value }, { _state.value.nodeName }, scope) { peer, result -> received(peer, result) }
     private val nsd = NsdDiscovery(context, ::found, ::lost) { message -> fail(message) }
     private var session: Job? = null
 

@@ -14,7 +14,10 @@ com.github.kusl.meshnotes
 │   ├── Uuid7.kt           RFC 9562 UUIDv7 and the monotonic generator
 │   ├── Cbor.kt            deterministic encoder and strict decoder
 │   ├── Metadata.kt        CaptureStatus, location/sensor/battery/network/weather readings, NoteBody
-│   ├── Records.kt         Note, WeatherAnnotation, keys, envelopes, sign and verify
+│   ├── Records.kt         Note, WeatherAnnotation, LinkPreview, PreviewRemoval, unknown types; keys, envelopes, sign and verify
+│   ├── Links.kt           URL detection in note text, TextSanitizer, PreviewContent, PreviewResolver (which card shows)
+│   ├── HtmlMeta.kt        streaming <head> reader, Open Graph / Twitter / <title> scanner, HTML entities
+│   ├── LinkFetch.kt       UrlPolicy, PublicAddressPolicy, DnsResolver, HttpTransport, LinkPreviewFetcher, ImageTranscoder
 │   ├── Crypto.kt          Ed25519 via Tink, password key backup (PBKDF2 + AES-GCM)
 │   ├── RecordBundle.kt    .meshnotes bundles, QR text and its size limit
 │   ├── SyncProtocol.kt    manifests, batches, endpoints
@@ -22,7 +25,8 @@ com.github.kusl.meshnotes
 │   ├── OpenMeteo.kt       request URLs for a note's own hour, response parsing (with MiniJson)
 │   ├── Encoding.kt        hex, base64url, SHA-256
 │   └── Logging.kt         Logger, Logs, RecentLogs ring buffer
-├── data/                  NoteStore (SQLite), RecordIngest (verify, then store), Settings (DataStore)
+├── data/                  NoteStore (SQLite), RecordIngest (verify, then store), BlobStore (thumbnails), Settings (DataStore)
+├── preview/               LinkPreviewService, LinkPreviewQueue, PreviewDrafts (composer), AndroidImageTranscoder, UrlConnectionTransport
 ├── identity/              KeyProtector (Android Keystore AES-GCM), IdentityManager
 ├── capture/               SnapshotCapturer: location, one sample per sensor, battery, network
 ├── weather/               WeatherClient (HttpURLConnection), WeatherQueue (late annotations)
@@ -106,9 +110,23 @@ weather_queue (author, uuid_hi, uuid_lo, latitude, longitude, created_at_ms,
                attempts, next_attempt_at_ms, last_error, PRIMARY KEY (author, uuid_hi, uuid_lo))
 
 author_aliases (author BLOB PRIMARY KEY, nickname)       -- local nicknames, never shared
+
+-- Added by version 2 (onUpgrade creates these IF NOT EXISTS and touches nothing else)
+link_previews (author, uuid_hi, uuid_lo, target_author, target_hi, target_lo, url, fetched_at_ms,
+               image_sha256 /* null: no picture */, payload, signature, received_at_ms, origin,
+               PRIMARY KEY (author, uuid_hi, uuid_lo))
+  INDEX previews_by_target (target_author, target_hi, target_lo)
+preview_removals (author, uuid_hi, uuid_lo, target_author, target_hi, target_lo, url,
+                  payload, signature, received_at_ms, origin, PRIMARY KEY (author, uuid_hi, uuid_lo))
+link_preview_queue (author, uuid_hi, uuid_lo, url, attempts, next_attempt_at_ms, last_error,
+                    PRIMARY KEY (author, uuid_hi, uuid_lo, url))
+image_blobs (sha256 TEXT PRIMARY KEY, byte_size, last_accessed_at_ms, cached)
+unknown_records (type_code, author, uuid_hi, uuid_lo, payload, signature, received_at_ms, origin,
+                 PRIMARY KEY (type_code, author, uuid_hi, uuid_lo))
 ```
 
-Every column is `NOT NULL`: missing readings are explicit statuses, not nulls.
+Every column is `NOT NULL` except `link_previews.image_sha256`: missing readings are explicit
+statuses, not nulls.
 
 - **Feed order** is the note's UUIDv7 time, newest first, with UUID then author as tie-breakers, so a
   note relayed a week late still lands where it was written. Paging is keyset paging on exactly that
@@ -118,6 +136,34 @@ Every column is `NOT NULL`: missing readings are explicit statuses, not nulls.
 - **Search**: `text LIKE ? ESCAPE '\'` with `%`, `_` and `\` escaped, so they match literally.
 - **Duplicates**: `INSERT OR IGNORE` on the primary key; a record seen twice is counted, not stored twice.
 - An annotation may arrive before its note; it is stored anyway and shows up when the note does.
+  So may a link preview or a removal; which card shows is worked out when the note is read
+  (`PreviewResolver`), so arrival order never matters.
+
+## Links and link previews
+
+- **Links** are found when text is shown (`LinkText`, `linkify` → `LinkAnnotation.Url`), never
+  stored: notes already in `notes.db` get tappable links with no migration. Trailing punctuation is
+  left out unless a bracket balances.
+- **Composer**: `PreviewDrafts` watches the text (500 ms debounce) and, when *Link previews* is on
+  and the phone is online, fetches each new `https://` link into memory. The author can dismiss a
+  card; that URL is then neither fetched nor signed. On *Sign and post* the note is signed and saved
+  first; then `LinkPreviewService.afterPost` signs the previews already fetched and puts the rest in
+  `link_preview_queue`. Posting never waits on the network.
+- **Queue**: `LinkPreviewQueue` works like the weather queue (wakes on network, on queueing, every
+  15 minutes; backs off per link; gives up on permanent failures). It only ever fetches for this
+  phone's own notes. The detail screen's *Fetch link previews* queues links on older notes.
+- **Fetching** (`LinkPreviewFetcher`): `https` only, standard port, no credentials; every hop of at
+  most 5 redirects is checked, and every address the host resolves to must be public
+  (`PublicAddressPolicy`) before connecting. `UrlConnectionTransport` (`HttpsURLConnection`, no
+  automatic redirects, no proxy, no gzip) also checks the address of the socket it actually
+  connected. HTML is read only to `</head>` (512 KiB at most); images at most 5 MiB, bounds-decoded
+  first, refused above 8,192 px a side or 40 MP, then subsampled, scaled to ~400 px and re-encoded
+  as WebP (`WEBP_LOSSY` from API 30, `WEBP` before) at falling quality until ≤ 30 KB. The original
+  is never stored.
+- **Thumbnails** (`BlobStore`): `files/preview-blobs/<sha256>.webp`, tracked in `image_blobs`;
+  bytes are checked against the hash and for decodability before storing and before serving. Past
+  50 MiB the least recently used are deleted down to 40 MiB and marked uncached; their preview
+  records stay, and sync doesn't fetch evicted ones back.
 
 Settings live in Jetpack DataStore as JSON (`files/datastore/settings.json`), decoded leniently with
 a `ReplaceFileCorruptionHandler`, so a damaged file means defaults, not a crash.

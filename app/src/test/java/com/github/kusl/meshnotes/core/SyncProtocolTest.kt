@@ -15,12 +15,19 @@ class SyncProtocolTest {
     private val a1 = Records.signAnnotation(Fixtures.bob, Fixtures.id(3, 9), n1.key, Fixtures.weather())
 
     @Test
-    fun `manifests round trip and skip types from the future`() {
+    fun `manifests round trip and keep types from the future`() {
         val keys = listOf(n1.key, n2.key, a1.key)
         assertEquals(keys, SyncProtocol.decodeKeys(SyncProtocol.encodeKeys(keys)))
         val future = CborArray(listOf(CborUInt(77), CborBytes(ByteArray(32)), CborBytes(n1.key.uuid.toBytes())))
         val withFuture = Cbor.encode(CborArray((Cbor.decode(SyncProtocol.encodeKeys(keys)) as CborArray).items + future))
-        assertEquals(keys, SyncProtocol.decodeKeys(withFuture))
+        val decoded = SyncProtocol.decodeKeys(withFuture)
+        assertEquals(keys + RecordKey(77, AuthorKey.of(ByteArray(32)), n1.key.uuid), decoded)
+        assertEquals(null, decoded.last().knownType)
+        // Re-encoding a manifest with an unknown type gives the same bytes back.
+        assertArrayEquals(withFuture, SyncProtocol.encodeKeys(decoded))
+        // Type code 0 is never a record.
+        val zero = CborArray(listOf(CborUInt(0), CborBytes(ByteArray(32)), CborBytes(n1.key.uuid.toBytes())))
+        assertEquals(keys, SyncProtocol.decodeKeys(Cbor.encode(CborArray((Cbor.decode(SyncProtocol.encodeKeys(keys)) as CborArray).items + zero))))
     }
 
     @Test

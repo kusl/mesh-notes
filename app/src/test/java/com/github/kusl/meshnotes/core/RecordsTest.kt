@@ -78,14 +78,14 @@ class RecordsTest {
         for (i in record.payload.indices step 7) {
             val payload = record.payload.copyOf().also { it[i] = (it[i].toInt() xor 0x01).toByte() }
             try {
-                Records.verify(SignedRecord(record.type, payload, record.signature), Ed25519Verifier)
+                Records.verify(SignedRecord(record.typeCode, payload, record.signature), Ed25519Verifier)
                 fail("Flipped byte $i went unnoticed")
             } catch (_: InvalidRecordException) {
             }
         }
         val signature = record.signature.copyOf().also { it[10] = (it[10].toInt() xor 0x40).toByte() }
-        refused(SignedRecord(record.type, record.payload, signature), "Bad signature")
-        refused(SignedRecord(record.type, record.payload, signature.copyOf(63)), "Signature is 63 bytes")
+        refused(SignedRecord(record.typeCode, record.payload, signature), "Bad signature")
+        refused(SignedRecord(record.typeCode, record.payload, signature.copyOf(63)), "Signature is 63 bytes")
     }
 
     @Test

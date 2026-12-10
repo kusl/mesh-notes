@@ -20,7 +20,9 @@ data class IngestResult(val added: Int, val duplicates: Int, val rejected: Int) 
 
 /**
  * The one door into the store for records from elsewhere (the mesh, a bundle, a QR code):
- * every signature is checked first, and anything invalid is dropped and logged.
+ * every signature is checked first, and anything invalid is dropped and logged. That includes
+ * link previews and removals not signed by the note's own author, even before the note arrives.
+ * Records of unknown types that pass are kept to relay, up to their storage budget.
  */
 class RecordIngest(private val store: NoteStore, private val verifier: SignatureVerifier = Ed25519Verifier) {
     private val log = Logger("Ingest")
@@ -32,14 +34,14 @@ class RecordIngest(private val store: NoteStore, private val verifier: Signature
                 try {
                     Records.verify(record, verifier)
                 } catch (e: InvalidRecordException) {
-                    log.w { "Dropped an invalid ${record.type} from ${origin.name}: ${e.message}" }
+                    log.w { "Dropped an invalid ${record.knownType ?: "type ${record.typeCode}"} record from ${origin.name}: ${e.message}" }
                     null
                 }
             }
         }
         val rejected = records.size - verified.size
         val stored = store.insert(verified.distinctBy(VerifiedRecord::key), origin)
-        val result = IngestResult(stored.added, verified.size - stored.added, rejected)
+        val result = IngestResult(stored.added, verified.size - stored.added - stored.overCap, rejected + stored.overCap)
         log.i { "From ${origin.name}: ${result.added} new, ${result.duplicates} already here, ${result.rejected} rejected" }
         return result
     }

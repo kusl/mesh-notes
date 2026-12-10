@@ -10,9 +10,13 @@ import com.github.kusl.meshnotes.core.BundleException
 import com.github.kusl.meshnotes.core.Logger
 import com.github.kusl.meshnotes.core.RecordBundle
 import com.github.kusl.meshnotes.core.SignedRecord
+import com.github.kusl.meshnotes.core.SyncProtocol
+import com.github.kusl.meshnotes.data.BlobStore
 import com.github.kusl.meshnotes.data.IngestResult
+import com.github.kusl.meshnotes.data.NoteStore
 import com.github.kusl.meshnotes.data.Origin
 import com.github.kusl.meshnotes.data.RecordIngest
+import com.github.kusl.meshnotes.data.Settings
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -39,9 +43,17 @@ sealed interface ImportState {
 /**
  * `.meshnotes` bundles in and out: the share sheet, files picked with the system file picker,
  * the clipboard and QR-code text. Imports only ever add records, after checking every signature.
- * Files are written to the private cache and handed over through the FileProvider.
+ * Files are written to the private cache and handed over through the FileProvider. Files carry
+ * the preview thumbnails their records point at (bundle key 3); text and QR codes never do.
  */
-class Sharing(context: Context, private val ingest: RecordIngest, private val scope: CoroutineScope) {
+class Sharing(
+    context: Context,
+    private val ingest: RecordIngest,
+    private val scope: CoroutineScope,
+    private val store: NoteStore? = null,
+    private val blobs: BlobStore? = null,
+    private val settings: () -> Settings = { Settings() },
+) {
     private val app = context.applicationContext
     private val log = Logger("Sharing")
     private val _import = MutableStateFlow<ImportState>(ImportState.Idle)
@@ -53,7 +65,7 @@ class Sharing(context: Context, private val ingest: RecordIngest, private val sc
         val dir = File(app.cacheDir, "shared").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, fileName())
-        file.writeBytes(RecordBundle.encode(records))
+        file.writeBytes(bundleBytes(records))
         val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
         log.i { "Sharing ${records.size} records (${file.length()} bytes)" }
         val send = Intent(Intent.ACTION_SEND)
@@ -69,8 +81,18 @@ class Sharing(context: Context, private val ingest: RecordIngest, private val sc
         Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, title), title)
 
     suspend fun writeBundle(uri: Uri, records: List<SignedRecord>) {
-        writeBytes(uri, RecordBundle.encode(records))
+        writeBytes(uri, bundleBytes(records))
         log.i { "Saved ${records.size} records to a file" }
+    }
+
+    /** A `.meshnotes` file: the records, plus the cached thumbnails their previews point at. */
+    suspend fun bundleBytes(records: List<SignedRecord>): ByteArray {
+        val thumbnails = if (store != null && blobs != null) {
+            store.imageHashes(records).mapNotNull { h -> blobs.get(h)?.let { SyncProtocol.Blob(h, it) } }
+        } else {
+            emptyList()
+        }
+        return RecordBundle.encode(records, thumbnails)
     }
 
     suspend fun writeBytes(uri: Uri, bytes: ByteArray) = withContext(Dispatchers.IO) {
@@ -102,25 +124,27 @@ class Sharing(context: Context, private val ingest: RecordIngest, private val sc
         null
     }
 
-    fun importText(text: String, source: String) = runImport(source) { RecordBundle.fromText(text) }
+    fun importText(text: String, source: String) = runImport(source) { RecordBundle.contentsFromText(text) }
 
     fun importUri(uri: Uri, source: String) = runImport(source) {
         val bytes = app.contentResolver.openInputStream(uri)?.use { it.readLimited(RecordBundle.MAX_BYTES + 1) }
             ?: throw IOException("That file can't be opened")
         if (bytes.size > RecordBundle.MAX_BYTES) throw BundleException("The file is too large to be a Mesh Notes bundle.")
-        RecordBundle.decodeAny(bytes)
+        RecordBundle.decodeAnyContents(bytes)
     }
 
     fun dismissImport() {
         if (_import.value !is ImportState.Working) _import.value = ImportState.Idle
     }
 
-    private fun runImport(source: String, read: suspend () -> List<SignedRecord>) {
+    private fun runImport(source: String, read: suspend () -> RecordBundle.Contents) {
         _import.value = ImportState.Working(source)
         scope.launch(Dispatchers.IO) {
             _import.value = try {
-                val records = read()
-                ImportState.Done(source, ingest.ingest(records, Origin.IMPORTED))
+                val contents = read()
+                val result = ingest.ingest(contents.records, Origin.IMPORTED)
+                storeThumbnails(contents)
+                ImportState.Done(source, result)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BundleException) {
@@ -131,6 +155,25 @@ class Sharing(context: Context, private val ingest: RecordIngest, private val sc
                 ImportState.Failed("The import failed: ${e.message}")
             }
         }
+    }
+
+    /**
+     * Thumbnails from a bundle, only when "Sync preview images" is on, only for previews now
+     * stored, and only after [BlobStore] has checked each against its hash and decoded it.
+     */
+    suspend fun storeThumbnails(contents: RecordBundle.Contents): Int {
+        if (store == null || blobs == null || contents.blobs.isEmpty()) return 0
+        if (!settings().syncPreviewImages) {
+            log.i { "Skipped ${contents.blobs.size} thumbnails: Sync preview images is off" }
+            return 0
+        }
+        var stored = 0
+        for (b in contents.blobs) {
+            if (store.isImageReferenced(b.sha256) && blobs.put(b.sha256, b.bytes) == BlobStore.PutResult.STORED) stored++
+        }
+        if (contents.droppedBlobs > 0) log.w { "Dropped ${contents.droppedBlobs} thumbnails whose bytes didn't match their hash" }
+        log.i { "Stored $stored of ${contents.blobs.size} thumbnails from the bundle" }
+        return stored
     }
 
     // InputStream.readNBytes is Java 11 (Android 13); this works from Android 8.0.

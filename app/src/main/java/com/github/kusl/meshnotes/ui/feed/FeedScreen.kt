@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +63,8 @@ import com.github.kusl.meshnotes.identity.IdentityState
 import com.github.kusl.meshnotes.ui.Format
 import com.github.kusl.meshnotes.ui.components.AuthorLabel
 import com.github.kusl.meshnotes.ui.components.Banner
+import com.github.kusl.meshnotes.ui.components.LinkPreviewCard
+import com.github.kusl.meshnotes.ui.components.LinkedText
 import com.github.kusl.meshnotes.ui.components.Pill
 import com.github.kusl.meshnotes.ui.components.ScreenTitle
 import com.github.kusl.meshnotes.ui.components.VerifiedPill
@@ -283,7 +284,9 @@ fun NoteCard(item: FeedItem, isMe: Boolean, nickname: String?, onOpen: () -> Uni
                 AuthorLabel(note.author, nickname, isMe, Modifier.weight(1f))
                 Text(Format.short(note.createdAtMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(note.body.text, style = MaterialTheme.typography.bodyLarge, maxLines = 8, overflow = TextOverflow.Ellipsis)
+            // Links open in the browser; a tap anywhere else on the card opens the note.
+            LinkedText(note.body.text, maxLines = 8)
+            for (preview in item.previews) LinkPreviewCard(preview.content)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 VerifiedPill()
                 if (weather != null) {

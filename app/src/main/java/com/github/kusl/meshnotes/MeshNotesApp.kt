@@ -9,10 +9,14 @@ import com.github.kusl.meshnotes.capture.SnapshotCapturer
 import com.github.kusl.meshnotes.core.LogLevel
 import com.github.kusl.meshnotes.core.LogSink
 import com.github.kusl.meshnotes.core.Logger
+import com.github.kusl.meshnotes.core.LinkPreviewFetcher
 import com.github.kusl.meshnotes.core.Logs
+import com.github.kusl.meshnotes.core.PublicAddressPolicy
 import com.github.kusl.meshnotes.core.RandomBits
 import com.github.kusl.meshnotes.core.RecentLogs
+import com.github.kusl.meshnotes.core.SystemDns
 import com.github.kusl.meshnotes.core.Uuid7Generator
+import com.github.kusl.meshnotes.data.BlobStore
 import com.github.kusl.meshnotes.data.NoteStore
 import com.github.kusl.meshnotes.data.RecordIngest
 import com.github.kusl.meshnotes.data.SettingsRepository
@@ -27,6 +31,10 @@ import com.github.kusl.meshnotes.mesh.MeshController
 import com.github.kusl.meshnotes.mesh.MeshEvent
 import com.github.kusl.meshnotes.mesh.RelayService
 import com.github.kusl.meshnotes.notes.NotePoster
+import com.github.kusl.meshnotes.preview.AndroidImageTranscoder
+import com.github.kusl.meshnotes.preview.LinkPreviewQueue
+import com.github.kusl.meshnotes.preview.LinkPreviewService
+import com.github.kusl.meshnotes.preview.UrlConnectionTransport
 import com.github.kusl.meshnotes.share.ShareInbox
 import com.github.kusl.meshnotes.share.Sharing
 import com.github.kusl.meshnotes.weather.WeatherClient
@@ -43,6 +51,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 
 /** Sends log lines to logcat as `MeshNotes.<tag>`. */
 private object LogcatSink : LogSink {
@@ -71,8 +80,32 @@ class AppContainer(
     val capturer = SnapshotCapturer(app)
     val weatherClient = WeatherClient()
     val feedback = Feedback(SoundEngine(app, scope), Haptics(app)) { settings.state.value }
-    val sharing = Sharing(app, ingest, scope)
+    val imageTranscoder = AndroidImageTranscoder()
+    val blobs = BlobStore(store, File(app.filesDir, "preview-blobs"), imageTranscoder::isDecodable)
+    val sharing = Sharing(app, ingest, scope, store, blobs) { settings.state.value }
     val shareInbox = ShareInbox()
+
+    // Only this phone's own notes ever cause a request to a linked site; received previews never do.
+    private val previewFetcher = LinkPreviewFetcher(SystemDns, PublicAddressPolicy, UrlConnectionTransport(PublicAddressPolicy), imageTranscoder)
+
+    val linkPreviews = LinkPreviewService(
+        store = store,
+        blobs = blobs,
+        fetcher = { url -> runInterruptible(Dispatchers.IO) { previewFetcher.fetch(url) } },
+        identity = { identity.require() },
+        ids = ids,
+        // Read when called, after previewQueue below exists.
+        onQueued = { previewQueue.trigger() },
+    )
+
+    val previewQueue = LinkPreviewQueue(
+        store = store,
+        service = linkPreviews,
+        me = { (identity.state.value as? IdentityState.Ready)?.publicKey },
+        enabled = { settings.state.value.linkPreviews },
+        online = capturer::isOnline,
+        scope = scope,
+    )
 
     val weatherQueue = WeatherQueue(
         store = store,
@@ -90,6 +123,7 @@ class AppContainer(
         context = app,
         store = store,
         ingest = ingest,
+        blobs = blobs,
         settings = settings.state,
         fingerprint = { (identity.state.value as? IdentityState.Ready)?.publicKey?.fingerprint ?: "0000" },
         scope = scope,
@@ -103,7 +137,10 @@ class AppContainer(
     fun setVisible(isVisible: Boolean) {
         _visible.value = isVisible
         mesh.setVisible(isVisible)
-        if (isVisible) weatherQueue.trigger()
+        if (isVisible) {
+            weatherQueue.trigger()
+            previewQueue.trigger()
+        }
     }
 
     init {
@@ -112,6 +149,7 @@ class AppContainer(
             identity.load()
         }
         weatherQueue.start()
+        previewQueue.start()
         mesh.start()
         watchNetwork()
 
@@ -135,7 +173,7 @@ class AppContainer(
         }
     }
 
-    /** Late weather lookups wait for the network; this nudges them when it comes back. */
+    /** Late weather lookups and queued link previews wait for the network; this nudges them when it comes back. */
     private fun watchNetwork() {
         try {
             app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
@@ -143,6 +181,7 @@ class AppContainer(
                     override fun onAvailable(network: Network) {
                         log.d { "Network available" }
                         weatherQueue.trigger()
+                        previewQueue.trigger()
                     }
                 },
             )

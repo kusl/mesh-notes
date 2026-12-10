@@ -39,6 +39,10 @@ data class Settings(
     /** Set after a key backup is exported; until then the feed shows a reminder. */
     val keyBackedUp: Boolean = false,
     val askedForPermissions: Boolean = false,
+    /** This phone fetches previews for links in its own notes. Previews already here show either way. */
+    val linkPreviews: Boolean = true,
+    /** Download preview thumbnails from peers and keep them from imported bundles. */
+    val syncPreviewImages: Boolean = true,
 )
 
 /** Lenient on read so files from older and newer versions of the app keep loading. */

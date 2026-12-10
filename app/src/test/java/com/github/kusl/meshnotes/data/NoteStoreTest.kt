@@ -186,7 +186,7 @@ class NoteStoreTest {
         val ingest = RecordIngest(store)
         val good = note(alice, 1)
         val tampered = SignedRecord(RecordType.NOTE, good.record.payload, good.record.signature.copyOf().also { it[0] = (it[0] + 1).toByte() })
-        val forged = note(bob, 2).record.let { SignedRecord(it.type, it.payload, ByteArray(64)) }
+        val forged = note(bob, 2).record.let { SignedRecord(it.typeCode, it.payload, ByteArray(64)) }
         val result = ingest.ingest(listOf(good.record, tampered, forged, good.record), Origin.MESH)
         // The second copy of the good note counts as a duplicate.
         assertEquals(IngestResult(added = 1, duplicates = 1, rejected = 2), result)

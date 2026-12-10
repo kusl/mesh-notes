@@ -7,10 +7,12 @@ import com.github.kusl.meshnotes.core.HttpResponse
 import com.github.kusl.meshnotes.core.Logger
 import com.github.kusl.meshnotes.core.MiniHttp
 import com.github.kusl.meshnotes.core.SyncProtocol
+import com.github.kusl.meshnotes.data.BlobStore
 import com.github.kusl.meshnotes.data.IngestResult
 import com.github.kusl.meshnotes.data.NoteStore
 import com.github.kusl.meshnotes.data.Origin
 import com.github.kusl.meshnotes.data.RecordIngest
+import com.github.kusl.meshnotes.data.Settings
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.net.ServerSocket
@@ -26,11 +28,14 @@ import kotlinx.coroutines.sync.Semaphore
 
 /**
  * The embedded HTTP/1.1 server other phones sync with. It listens on a free port on every
- * interface while sharing runs, and answers the four [SyncProtocol] requests.
+ * interface while sharing runs, and answers the [SyncProtocol] requests: hello, manifest,
+ * records and preview thumbnails.
  */
 class MeshServer(
     private val store: NoteStore,
     private val ingest: RecordIngest,
+    private val blobs: BlobStore,
+    private val settings: () -> Settings,
     private val nodeName: () -> String,
     private val scope: CoroutineScope,
     private val onReceived: (peer: String, IngestResult) -> Unit,
@@ -109,7 +114,7 @@ class MeshServer(
         return when (request.method to request.path) {
             "GET" to SyncProtocol.PATH_HELLO -> {
                 val counts = store.counts()
-                cbor(SyncProtocol.encodeHello(SyncProtocol.Hello(SyncProtocol.VERSION, nodeName(), counts.notes + counts.annotations)))
+                cbor(SyncProtocol.encodeHello(SyncProtocol.Hello(SyncProtocol.VERSION, nodeName(), counts.records, SyncProtocol.CAPABILITIES)))
             }
             "GET" to SyncProtocol.PATH_MANIFEST -> cbor(SyncProtocol.encodeKeys(store.keys()))
             "POST" to SyncProtocol.PATH_GET -> {
@@ -122,6 +127,36 @@ class MeshServer(
                 val result = ingest.ingest(records, Origin.MESH)
                 if (result.added > 0 || result.rejected > 0) onReceived(peer, result)
                 cbor(SyncProtocol.encodePutResult(SyncProtocol.PutResult(result.added, result.duplicates, result.rejected)))
+            }
+            "POST" to SyncProtocol.PATH_BLOBS_HAS -> {
+                val hashes = SyncProtocol.decodeHashes(request.body)
+                if (hashes.size > SyncProtocol.MAX_HASHES) return text(413, "Ask about at most ${SyncProtocol.MAX_HASHES} blobs at a time")
+                cbor(SyncProtocol.encodeHashes(blobs.held(hashes)))
+            }
+            "POST" to SyncProtocol.PATH_BLOBS_GET -> {
+                val hashes = SyncProtocol.decodeHashes(request.body)
+                if (hashes.size > SyncProtocol.BLOB_BATCH) return text(413, "Ask for at most ${SyncProtocol.BLOB_BATCH} blobs at a time")
+                // BlobStore.get checks each file against its hash before it is served.
+                cbor(SyncProtocol.encodeBlobs(hashes.distinct().mapNotNull { h -> blobs.get(h)?.let { SyncProtocol.Blob(h, it) } }))
+            }
+            "POST" to SyncProtocol.PATH_BLOBS_PUT -> {
+                val offered = SyncProtocol.decodeBlobs(request.body)
+                if (offered.size > SyncProtocol.BLOB_BATCH) return text(413, "Send at most ${SyncProtocol.BLOB_BATCH} blobs at a time")
+                var stored = 0
+                var held = 0
+                var rejected = 0
+                for (b in offered) {
+                    when {
+                        !settings().syncPreviewImages || !store.isImageReferenced(b.sha256) -> rejected++
+                        else -> when (blobs.put(b.sha256, b.bytes)) {
+                            BlobStore.PutResult.STORED -> stored++
+                            BlobStore.PutResult.ALREADY_HELD -> held++
+                            BlobStore.PutResult.REJECTED -> rejected++
+                        }
+                    }
+                }
+                if (rejected > 0) log.w { "$peer offered $rejected thumbnails that were refused" }
+                cbor(SyncProtocol.encodePutResult(SyncProtocol.PutResult(stored, held, rejected)))
             }
             else -> text(404, "Not found")
         }

@@ -46,6 +46,7 @@ import com.github.kusl.meshnotes.core.Ed25519Verifier
 import com.github.kusl.meshnotes.core.Hashes
 import com.github.kusl.meshnotes.core.Hex
 import com.github.kusl.meshnotes.core.InvalidRecordException
+import com.github.kusl.meshnotes.core.LinkText
 import com.github.kusl.meshnotes.core.Logger
 import com.github.kusl.meshnotes.core.OpenMeteo
 import com.github.kusl.meshnotes.core.QrPayload
@@ -61,6 +62,8 @@ import com.github.kusl.meshnotes.ui.Format
 import com.github.kusl.meshnotes.ui.components.AuthorLabel
 import com.github.kusl.meshnotes.ui.components.IconTextButton
 import com.github.kusl.meshnotes.ui.components.InfoRow
+import com.github.kusl.meshnotes.ui.components.LinkPreviewCard
+import com.github.kusl.meshnotes.ui.components.LinkedText
 import com.github.kusl.meshnotes.ui.components.Pill
 import com.github.kusl.meshnotes.ui.components.SectionCard
 import com.github.kusl.meshnotes.ui.components.StatusPill
@@ -79,8 +82,13 @@ data class NoteDetail(
     val payloadBytes: Int,
     val payloadSha256: String,
 ) {
-    /** The note and its annotations, as a bundle would carry them. */
-    val records: List<SignedRecord> get() = listOf(stored.record) + stored.annotations.map { it.record }
+    /** The note with its annotations, previews and removals, as a bundle carries them. */
+    val records: List<SignedRecord>
+        get() = listOf(stored.record) + stored.annotations.map { it.record } + previewRecords
+
+    /** Every preview and removal the author signed for this note, active or not. */
+    val previewRecords: List<SignedRecord>
+        get() = stored.previewRecords.map { it.record } + stored.removals.map { it.record }
 
     companion object {
         fun of(stored: StoredNote): NoteDetail {
@@ -106,10 +114,13 @@ fun NoteDetailRoute(container: AppContainer, key: RecordKey, onBack: () -> Unit)
     var detail by remember(key) { mutableStateOf<NoteDetail?>(null) }
     var missing by remember(key) { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var queued by remember(key) { mutableStateOf(emptySet<String>()) }
+    val settings by container.settings.state.collectAsStateWithLifecycle()
     LaunchedEffect(key, changes) {
         val stored = container.store.findNote(key.author, key.uuid)
         detail = stored?.let { withContext(Dispatchers.Default) { NoteDetail.of(it) } }
         missing = stored == null
+        queued = container.store.queuedPreviewUrls(key)
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
         val d = detail
@@ -153,6 +164,24 @@ fun NoteDetailRoute(container: AppContainer, key: RecordKey, onBack: () -> Unit)
                 },
                 onCopyKey = { container.sharing.copy(it.hex, "Public key") },
                 onNickname = { author, name -> scope.launch { container.store.setAlias(author, name) } },
+                linkPreviewsEnabled = settings.linkPreviews,
+                queuedPreviews = queued,
+                onFetchPreviews = {
+                    scope.launch {
+                        val n = container.linkPreviews.requestMissing(d.stored)
+                        status = if (n == 0) "Every link already has a preview." else "Fetching ${if (n == 1) "1 preview" else "$n previews"}…"
+                    }
+                },
+                onRemovePreview = { url ->
+                    scope.launch {
+                        status = try {
+                            container.linkPreviews.remove(d.stored.note.key, url)
+                            "Preview removed. The removal is signed and spreads like any record."
+                        } catch (e: Exception) {
+                            "Couldn't remove the preview: ${e.message}"
+                        }
+                    }
+                },
             )
             missing -> Text("This note isn't on this phone.", Modifier.padding(24.dp))
             else -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -172,11 +201,22 @@ fun NoteDetailContent(
     onCopyText: () -> Unit,
     onCopyKey: (AuthorKey) -> Unit,
     onNickname: (AuthorKey, String?) -> Unit,
+    linkPreviewsEnabled: Boolean = false,
+    queuedPreviews: Set<String> = emptySet(),
+    onFetchPreviews: () -> Unit = {},
+    onRemovePreview: (String) -> Unit = {},
 ) {
     val note = detail.stored.note
     val body = note.body
+    val isAuthor = me != null && note.author == me
+    val active = remember(detail) { detail.stored.activePreviews }
+    val missingPreviews = remember(detail, queuedPreviews) {
+        val shown = active.map { it.url }.toSet()
+        LinkText.previewUrls(body.text).filter { it !in shown && it !in queuedPreviews }
+    }
     var showQr by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<AuthorKey?>(null) }
+    var removing by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -187,7 +227,7 @@ fun NoteDetailContent(
                     AuthorLabel(note.author, aliases[note.author], note.author == me, Modifier.weight(1f))
                     if (detail.signatureValid) VerifiedPill() else Pill("INVALID", Palette.rose)
                 }
-                Text(body.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 6.dp))
+                LinkedText(body.text, modifier = Modifier.padding(vertical = 6.dp))
                 Text(Format.full(note.createdAtMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     "${detail.stored.origin.label}, ${Format.ago(detail.stored.receivedAtMs)}",
@@ -201,6 +241,28 @@ fun NoteDetailContent(
                     IconTextButton(R.drawable.ic_content_copy, "Copy text", onCopyText)
                 }
                 status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+            }
+
+            val canFetch = isAuthor && linkPreviewsEnabled && missingPreviews.isNotEmpty()
+            if (active.isNotEmpty() || canFetch || (isAuthor && queuedPreviews.isNotEmpty())) {
+                SectionCard(title = "Link previews") {
+                    for (preview in active) {
+                        LinkPreviewCard(preview.content, onRemove = if (isAuthor) ({ removing = preview.url }) else null)
+                    }
+                    if (isAuthor && queuedPreviews.isNotEmpty()) {
+                        Text(
+                            "Waiting to fetch ${queuedPreviews.size} ${if (queuedPreviews.size == 1) "preview" else "previews"}; this happens when the phone is online.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (canFetch) IconTextButton(R.drawable.ic_cloud, "Fetch link previews", onFetchPreviews)
+                    Text(
+                        "Previews are signed snapshots by the note's author. Only the author's phone ever contacts the linked sites.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             SectionCard(title = "Author") {
@@ -270,6 +332,25 @@ fun NoteDetailContent(
     }
 
     if (showQr) QrDialog(detail) { showQr = false }
+    removing?.let { url ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove this preview?") },
+            text = {
+                Text(
+                    "The card for ${LinkText.domain(url) ?: url} disappears here and, as your signed removal spreads, on other phones too. " +
+                        "The note itself doesn't change, and you can fetch a fresh preview later.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemovePreview(url)
+                    removing = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
+    }
     naming?.let { author ->
         NicknameDialog(aliases[author], onDismiss = { naming = null }) {
             onNickname(author, it)
@@ -315,7 +396,10 @@ private fun weatherText(w: WeatherReading): String = listOfNotNull(
 @Composable
 private fun QrDialog(detail: NoteDetail, onDismiss: () -> Unit) {
     // Prefer the note with its annotations; fall back to the note alone; else explain.
-    val text = remember(detail) { QrPayload.textFor(detail.records) ?: QrPayload.textFor(listOf(detail.stored.record)) }
+    // With annotations, previews and removals if they fit; then with annotations; then the note alone.
+    val text = remember(detail) {
+        QrPayload.textForNote(detail.stored.record, detail.stored.annotations.map { it.record }, detail.previewRecords)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (text != null) "Scan to receive this note" else "Too long for a QR code") },

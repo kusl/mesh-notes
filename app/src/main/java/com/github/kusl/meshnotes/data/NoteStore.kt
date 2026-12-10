@@ -5,16 +5,21 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import com.github.kusl.meshnotes.core.AuthorKey
+import com.github.kusl.meshnotes.core.LinkPreview
 import com.github.kusl.meshnotes.core.Logger
 import com.github.kusl.meshnotes.core.Note
+import com.github.kusl.meshnotes.core.PreviewResolver
 import com.github.kusl.meshnotes.core.RecordKey
 import com.github.kusl.meshnotes.core.RecordType
 import com.github.kusl.meshnotes.core.Records
 import com.github.kusl.meshnotes.core.SignedRecord
 import com.github.kusl.meshnotes.core.Uuid7
 import com.github.kusl.meshnotes.core.VerifiedAnnotation
+import com.github.kusl.meshnotes.core.VerifiedLinkPreview
 import com.github.kusl.meshnotes.core.VerifiedNote
 import com.github.kusl.meshnotes.core.VerifiedRecord
+import com.github.kusl.meshnotes.core.VerifiedRemoval
+import com.github.kusl.meshnotes.core.VerifiedUnknown
 import com.github.kusl.meshnotes.core.WeatherAnnotation
 import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +52,8 @@ data class FeedItem(
     val origin: Origin,
     /** A late weather lookup, when the note didn't capture weather itself. */
     val lateWeather: WeatherAnnotation?,
+    /** The active preview card for each previewed link, in the order the links appear. */
+    val previews: List<LinkPreview> = emptyList(),
 ) {
     val cursor: FeedCursor get() = FeedCursor(note.createdAtMs, note.id, note.author)
 }
@@ -57,20 +64,46 @@ data class StoredNote(
     val receivedAtMs: Long,
     val origin: Origin,
     val annotations: List<VerifiedAnnotation>,
-)
+    /** Every preview and removal the note's author signed for it, active or not, as a bundle carries them. */
+    val previewRecords: List<VerifiedLinkPreview> = emptyList(),
+    val removals: List<VerifiedRemoval> = emptyList(),
+) {
+    /** One card per link: see [PreviewResolver]. */
+    val activePreviews: List<LinkPreview>
+        get() = PreviewResolver.active(note.key, previewRecords.map { it.preview }, removals.map { it.removal }, note.body.text)
+}
 
 data class AuthorSummary(val author: AuthorKey, val nickname: String?, val notes: Int)
 
-data class InsertResult(val added: Int, val duplicates: Int)
+/** [overCap] records of unknown types were refused because their storage budget is full. */
+data class InsertResult(val added: Int, val duplicates: Int, val overCap: Int = 0)
 
-data class StoreCounts(val notes: Long, val annotations: Long, val pendingWeather: Long)
+data class StoreCounts(
+    val notes: Long,
+    val annotations: Long,
+    val pendingWeather: Long,
+    val previews: Long = 0,
+    val removals: Long = 0,
+    val unknown: Long = 0,
+    val pendingPreviews: Long = 0,
+) {
+    val records: Long get() = notes + annotations + previews + removals + unknown
+}
+
+/** A link on one of this phone's own notes, waiting for its preview to be fetched. */
+data class PreviewJob(val target: RecordKey, val url: String, val attempts: Int)
+
+/** A thumbnail this phone knows of: [cached] is false once evicted or never downloaded. */
+data class BlobRow(val sha256: String, val byteSize: Long, val lastAccessedAtMs: Long, val cached: Boolean)
 
 /** A note waiting for a late weather lookup. */
 data class WeatherJob(val target: RecordKey, val latitude: Double, val longitude: Double, val createdAtMs: Long, val attempts: Int)
 
 /**
- * Every note and weather annotation this phone has written or received, forever, in a private
- * SQLite database (`notes.db`). Records are append-only: there is no update and no delete.
+ * Every record this phone has written or received, forever, in a private SQLite database
+ * (`notes.db`): notes, weather annotations, link previews, preview removals, and records of types
+ * this version doesn't know (kept byte for byte to relay). Records are append-only: there is no
+ * update and no delete. Version 2 added the preview tables without touching version 1's.
  *
  * Normalized so that columns are rarely null: the signed payload is the source of truth, and
  * `notes`, `note_sensors` and `weather_annotations` hold what the screens query. Writes go
@@ -80,7 +113,12 @@ data class WeatherJob(val target: RecordKey, val latitude: Double, val longitude
  * [AuthorKey.hex], which is validated hex, and numbers are formatted by this class, so the only
  * bound string is the search text.
  */
-class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSION) {
+class NoteStore(
+    context: Context,
+    name: String = NAME,
+    private val maxUnknownRecords: Long = MAX_UNKNOWN_RECORDS,
+    private val maxUnknownBytes: Long = MAX_UNKNOWN_BYTES,
+) : SQLiteOpenHelper(context, name, null, VERSION) {
 
     private val log = Logger("NoteStore")
     private val writer = Dispatchers.IO.limitedParallelism(1)
@@ -172,11 +210,99 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
             """.trimIndent(),
         )
         db.execSQL("CREATE TABLE author_aliases (author BLOB PRIMARY KEY NOT NULL, nickname TEXT NOT NULL)")
+        createVersion2(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the only schema so far. Future versions migrate here and never drop records.
-        log.w { "No migration from $oldVersion to $newVersion" }
+        // Additive only: every version 1 table and row stays exactly as it was.
+        if (oldVersion < 2) {
+            log.i { "Upgrading the notes database from $oldVersion to 2: adding link preview tables" }
+            createVersion2(db)
+        }
+    }
+
+    private fun createVersion2(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS link_previews (
+                author BLOB NOT NULL,
+                uuid_hi INTEGER NOT NULL,
+                uuid_lo INTEGER NOT NULL,
+                target_author BLOB NOT NULL,
+                target_hi INTEGER NOT NULL,
+                target_lo INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                fetched_at_ms INTEGER NOT NULL,
+                image_sha256 TEXT,
+                payload BLOB NOT NULL,
+                signature BLOB NOT NULL,
+                received_at_ms INTEGER NOT NULL,
+                origin INTEGER NOT NULL,
+                PRIMARY KEY (author, uuid_hi, uuid_lo)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS previews_by_target ON link_previews (target_author, target_hi, target_lo)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS previews_by_image ON link_previews (image_sha256)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS preview_removals (
+                author BLOB NOT NULL,
+                uuid_hi INTEGER NOT NULL,
+                uuid_lo INTEGER NOT NULL,
+                target_author BLOB NOT NULL,
+                target_hi INTEGER NOT NULL,
+                target_lo INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                payload BLOB NOT NULL,
+                signature BLOB NOT NULL,
+                received_at_ms INTEGER NOT NULL,
+                origin INTEGER NOT NULL,
+                PRIMARY KEY (author, uuid_hi, uuid_lo)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS removals_by_target ON preview_removals (target_author, target_hi, target_lo)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS link_preview_queue (
+                author BLOB NOT NULL,
+                uuid_hi INTEGER NOT NULL,
+                uuid_lo INTEGER NOT NULL,
+                url TEXT NOT NULL,
+                attempts INTEGER NOT NULL,
+                next_attempt_at_ms INTEGER NOT NULL,
+                last_error TEXT NOT NULL,
+                PRIMARY KEY (author, uuid_hi, uuid_lo, url)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS image_blobs (
+                sha256 TEXT PRIMARY KEY NOT NULL,
+                byte_size INTEGER NOT NULL,
+                last_accessed_at_ms INTEGER NOT NULL,
+                cached INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS blobs_lru ON image_blobs (cached, last_accessed_at_ms)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS unknown_records (
+                type_code INTEGER NOT NULL,
+                author BLOB NOT NULL,
+                uuid_hi INTEGER NOT NULL,
+                uuid_lo INTEGER NOT NULL,
+                payload BLOB NOT NULL,
+                signature BLOB NOT NULL,
+                received_at_ms INTEGER NOT NULL,
+                origin INTEGER NOT NULL,
+                PRIMARY KEY (type_code, author, uuid_hi, uuid_lo)
+            )
+            """.trimIndent(),
+        )
     }
 
     /** Loads the nicknames. Call once at start-up. */
@@ -191,27 +317,54 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
         if (records.isEmpty()) return@withContext InsertResult(0, 0)
         val db = writableDatabase
         var added = 0
+        var overCap = 0
         db.beginTransactionNonExclusive()
         try {
             val noteStmt = db.compileStatement(INSERT_NOTE)
             val sensorStmt = db.compileStatement(INSERT_SENSOR)
             val annotationStmt = db.compileStatement(INSERT_ANNOTATION)
+            val previewStmt = db.compileStatement(INSERT_PREVIEW)
+            val removalStmt = db.compileStatement(INSERT_REMOVAL)
+            val unknownStmt = db.compileStatement(INSERT_UNKNOWN)
+            var (unknownCount, unknownBytes) = unknownUsage(db)
             try {
                 for (r in records) {
                     val inserted = when (r) {
                         is VerifiedNote -> insertNote(noteStmt, sensorStmt, r, origin, nowMs)
                         is VerifiedAnnotation -> insertAnnotation(annotationStmt, r, origin, nowMs)
+                        is VerifiedLinkPreview -> insertPreview(previewStmt, r, origin, nowMs)
+                        is VerifiedRemoval -> insertRemoval(removalStmt, r, origin, nowMs)
+                        is VerifiedUnknown -> {
+                            val size = (r.record.payload.size + r.record.signature.size).toLong()
+                            if (unknownCount + 1 > maxUnknownRecords || unknownBytes + size > maxUnknownBytes) {
+                                if (!hasUnknown(db, r.key)) overCap++
+                                false
+                            } else {
+                                insertUnknown(unknownStmt, r, origin, nowMs).also {
+                                    if (it) {
+                                        unknownCount++
+                                        unknownBytes += size
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (inserted) {
                         added++
                         // The note author's own late annotation (perhaps from their other phone) ends a pending lookup.
                         if (r is VerifiedAnnotation && r.annotation.author == r.annotation.targetAuthor) deleteQueued(db, r.annotation.target)
+                        // Likewise the author's preview or removal for a link ends its pending fetch.
+                        if (r is VerifiedLinkPreview) deleteQueuedPreview(db, r.preview.target, r.preview.url)
+                        if (r is VerifiedRemoval) deleteQueuedPreview(db, r.removal.target, r.removal.url)
                     }
                 }
             } finally {
                 noteStmt.close()
                 sensorStmt.close()
                 annotationStmt.close()
+                previewStmt.close()
+                removalStmt.close()
+                unknownStmt.close()
             }
             db.setTransactionSuccessful()
         } finally {
@@ -219,8 +372,66 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
         }
         if (added > 0) _changes.value++
         log.d { "Stored $added of ${records.size} records from ${origin.name}" }
-        InsertResult(added, records.size - added)
+        if (overCap > 0) log.w { "$overCap records of unknown types refused: the store for them is full" }
+        InsertResult(added, records.size - added - overCap, overCap)
     }
+
+    private fun insertPreview(stmt: SQLiteStatement, v: VerifiedLinkPreview, origin: Origin, nowMs: Long): Boolean {
+        val p = v.preview
+        stmt.clearBindings()
+        stmt.bindBlob(1, p.author.bytes())
+        stmt.bindLong(2, p.id.msb)
+        stmt.bindLong(3, p.id.lsb)
+        stmt.bindBlob(4, p.targetAuthor.bytes())
+        stmt.bindLong(5, p.targetId.msb)
+        stmt.bindLong(6, p.targetId.lsb)
+        stmt.bindString(7, p.url)
+        stmt.bindLong(8, p.content.fetchedAtMs)
+        p.content.image?.let { stmt.bindString(9, it.sha256) } ?: stmt.bindNull(9)
+        stmt.bindBlob(10, v.record.payload)
+        stmt.bindBlob(11, v.record.signature)
+        stmt.bindLong(12, nowMs)
+        stmt.bindLong(13, origin.code.toLong())
+        return stmt.executeInsert() != -1L
+    }
+
+    private fun insertRemoval(stmt: SQLiteStatement, v: VerifiedRemoval, origin: Origin, nowMs: Long): Boolean {
+        val r = v.removal
+        stmt.clearBindings()
+        stmt.bindBlob(1, r.author.bytes())
+        stmt.bindLong(2, r.id.msb)
+        stmt.bindLong(3, r.id.lsb)
+        stmt.bindBlob(4, r.targetAuthor.bytes())
+        stmt.bindLong(5, r.targetId.msb)
+        stmt.bindLong(6, r.targetId.lsb)
+        stmt.bindString(7, r.url)
+        stmt.bindBlob(8, v.record.payload)
+        stmt.bindBlob(9, v.record.signature)
+        stmt.bindLong(10, nowMs)
+        stmt.bindLong(11, origin.code.toLong())
+        return stmt.executeInsert() != -1L
+    }
+
+    private fun insertUnknown(stmt: SQLiteStatement, v: VerifiedUnknown, origin: Origin, nowMs: Long): Boolean {
+        stmt.clearBindings()
+        stmt.bindLong(1, v.key.typeCode.toLong())
+        stmt.bindBlob(2, v.key.author.bytes())
+        stmt.bindLong(3, v.key.uuid.msb)
+        stmt.bindLong(4, v.key.uuid.lsb)
+        stmt.bindBlob(5, v.record.payload)
+        stmt.bindBlob(6, v.record.signature)
+        stmt.bindLong(7, nowMs)
+        stmt.bindLong(8, origin.code.toLong())
+        return stmt.executeInsert() != -1L
+    }
+
+    private fun unknownUsage(db: SQLiteDatabase): Pair<Long, Long> =
+        db.rawQuery("SELECT COUNT(*), COALESCE(SUM(LENGTH(payload) + LENGTH(signature)), 0) FROM unknown_records", null).use {
+            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else 0L to 0L
+        }
+
+    private fun hasUnknown(db: SQLiteDatabase, key: RecordKey): Boolean =
+        db.rawQuery("SELECT 1 FROM unknown_records WHERE ${keyWhere(key)} AND type_code = ${key.typeCode}", null).use { it.moveToFirst() }
 
     private fun insertNote(stmt: SQLiteStatement, sensorStmt: SQLiteStatement, v: VerifiedNote, origin: Origin, nowMs: Long): Boolean {
         val note = v.note
@@ -306,7 +517,36 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
         }
         val needWeather = rows.map { it.first }.filter { !it.body.weather.captured }
         val late = latestAnnotations(needWeather)
-        rows.map { (note, received, origin) -> FeedItem(note, received, origin, late[note.key]) }
+        val previews = previewsFor(rows.map { it.first })
+        rows.map { (note, received, origin) ->
+            val p = previews[note.key]
+            val active = if (p == null) emptyList() else PreviewResolver.active(note.key, p.first.map { it.preview }, p.second.map { it.removal }, note.body.text)
+            FeedItem(note, received, origin, late[note.key], active)
+        }
+    }
+
+    /** Every preview and removal the authors signed for [notes], by note. Only the note author's count. */
+    private fun previewsFor(notes: List<Note>): Map<RecordKey, Pair<List<VerifiedLinkPreview>, List<VerifiedRemoval>>> {
+        if (notes.isEmpty()) return emptyMap()
+        val clause = notes.joinToString(" OR ") { "(target_author = ${blob(it.author)} AND target_hi = ${it.id.msb} AND target_lo = ${it.id.lsb})" }
+        val previews = HashMap<RecordKey, MutableList<VerifiedLinkPreview>>()
+        val removals = HashMap<RecordKey, MutableList<VerifiedRemoval>>()
+        val db = readableDatabase
+        db.rawQuery("SELECT payload, signature FROM link_previews WHERE author = target_author AND ($clause)", null).use { c ->
+            while (c.moveToNext()) {
+                (decode(SignedRecord(RecordType.LINK_PREVIEW, c.getBlob(0), c.getBlob(1))) as? VerifiedLinkPreview)?.let {
+                    previews.getOrPut(it.preview.target) { ArrayList() } += it
+                }
+            }
+        }
+        db.rawQuery("SELECT payload, signature FROM preview_removals WHERE author = target_author AND ($clause)", null).use { c ->
+            while (c.moveToNext()) {
+                (decode(SignedRecord(RecordType.PREVIEW_REMOVAL, c.getBlob(0), c.getBlob(1))) as? VerifiedRemoval)?.let {
+                    removals.getOrPut(it.removal.target) { ArrayList() } += it
+                }
+            }
+        }
+        return (previews.keys + removals.keys).associateWith { (previews[it].orEmpty() to removals[it].orEmpty()) }
     }
 
     /** One annotation per note: the note author's own if there is one, else the most recently fetched. */
@@ -332,7 +572,8 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
         ).use { c -> if (c.moveToFirst()) Triple(SignedRecord(RecordType.NOTE, c.getBlob(0), c.getBlob(1)), c.getLong(2), Origin.fromCode(c.getInt(3))) else null }
             ?: return@withContext null
         val note = (decode(row.first) as? VerifiedNote)?.note ?: return@withContext null
-        StoredNote(note, row.first, row.second, row.third, annotationsFor(note.key))
+        val previews = previewsFor(listOf(note))[note.key]
+        StoredNote(note, row.first, row.second, row.third, annotationsFor(note.key), previews?.first.orEmpty(), previews?.second.orEmpty())
     }
 
     suspend fun annotationsFor(target: RecordKey): List<VerifiedAnnotation> = withContext(Dispatchers.IO) {
@@ -351,7 +592,7 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
     suspend fun keys(): Set<RecordKey> = withContext(Dispatchers.IO) {
         val out = HashSet<RecordKey>()
         val db = readableDatabase
-        for ((table, type) in listOf("notes" to RecordType.NOTE, "weather_annotations" to RecordType.WEATHER_ANNOTATION)) {
+        for ((table, type) in TABLES) {
             db.rawQuery("SELECT author, uuid_hi, uuid_lo FROM $table", null).use { c ->
                 while (c.moveToNext()) {
                     try {
@@ -362,6 +603,15 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
                 }
             }
         }
+        db.rawQuery("SELECT type_code, author, uuid_hi, uuid_lo FROM unknown_records", null).use { c ->
+            while (c.moveToNext()) {
+                try {
+                    out += RecordKey(c.getInt(0), AuthorKey.of(c.getBlob(1)), Uuid7(c.getLong(2), c.getLong(3)))
+                } catch (e: IllegalArgumentException) {
+                    log.w(e) { "Skipping an unreadable key in unknown_records" }
+                }
+            }
+        }
         out
     }
 
@@ -369,11 +619,13 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
     suspend fun records(keys: List<RecordKey>): List<SignedRecord> = withContext(Dispatchers.IO) {
         val db = readableDatabase
         keys.mapNotNull { key ->
-            val table = if (key.type == RecordType.NOTE) "notes" else "weather_annotations"
-            db.rawQuery(
-                "SELECT payload, signature FROM $table WHERE author = ${blob(key.author)} AND uuid_hi = ${key.uuid.msb} AND uuid_lo = ${key.uuid.lsb}",
-                null,
-            ).use { c -> if (c.moveToFirst()) SignedRecord(key.type, c.getBlob(0), c.getBlob(1)) else null }
+            val table = TABLES.firstOrNull { it.second == key.knownType }?.first
+            val sql = if (table != null) {
+                "SELECT payload, signature FROM $table WHERE ${keyWhere(key)}"
+            } else {
+                "SELECT payload, signature FROM unknown_records WHERE ${keyWhere(key)} AND type_code = ${key.typeCode}"
+            }
+            db.rawQuery(sql, null).use { c -> if (c.moveToFirst()) SignedRecord(key.typeCode, c.getBlob(0), c.getBlob(1)) else null }
         }
     }
 
@@ -387,13 +639,35 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
             db.rawQuery("SELECT payload, signature FROM weather_annotations ORDER BY fetched_at_ms, uuid_hi, uuid_lo", null).use { c ->
                 while (c.moveToNext()) add(SignedRecord(RecordType.WEATHER_ANNOTATION, c.getBlob(0), c.getBlob(1)))
             }
+            db.rawQuery("SELECT payload, signature FROM link_previews ORDER BY uuid_hi, uuid_lo", null).use { c ->
+                while (c.moveToNext()) add(SignedRecord(RecordType.LINK_PREVIEW, c.getBlob(0), c.getBlob(1)))
+            }
+            db.rawQuery("SELECT payload, signature FROM preview_removals ORDER BY uuid_hi, uuid_lo", null).use { c ->
+                while (c.moveToNext()) add(SignedRecord(RecordType.PREVIEW_REMOVAL, c.getBlob(0), c.getBlob(1)))
+            }
+            db.rawQuery("SELECT type_code, payload, signature FROM unknown_records ORDER BY type_code, uuid_hi, uuid_lo", null).use { c ->
+                while (c.moveToNext()) add(SignedRecord(c.getInt(0), c.getBlob(1), c.getBlob(2)))
+            }
         }
     }
+
+    /** Thumbnail hashes referenced by previews among [records], for a bundle export. */
+    fun imageHashes(records: List<SignedRecord>): List<String> = records.mapNotNull { r ->
+        if (r.knownType != RecordType.LINK_PREVIEW) null else (decode(r) as? VerifiedLinkPreview)?.preview?.content?.image?.sha256
+    }.distinct()
 
     suspend fun counts(): StoreCounts = withContext(Dispatchers.IO) {
         val db = readableDatabase
         fun count(sql: String) = db.rawQuery(sql, null).use { if (it.moveToFirst()) it.getLong(0) else 0 }
-        StoreCounts(count("SELECT COUNT(*) FROM notes"), count("SELECT COUNT(*) FROM weather_annotations"), count("SELECT COUNT(*) FROM weather_queue"))
+        StoreCounts(
+            notes = count("SELECT COUNT(*) FROM notes"),
+            annotations = count("SELECT COUNT(*) FROM weather_annotations"),
+            pendingWeather = count("SELECT COUNT(*) FROM weather_queue"),
+            previews = count("SELECT COUNT(*) FROM link_previews"),
+            removals = count("SELECT COUNT(*) FROM preview_removals"),
+            unknown = count("SELECT COUNT(*) FROM unknown_records"),
+            pendingPreviews = count("SELECT COUNT(*) FROM link_preview_queue"),
+        )
     }
 
     /** Authors with at least one note here, most prolific first, with their local nicknames. */
@@ -514,13 +788,157 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
         db.execSQL("DELETE FROM weather_queue WHERE author = ${blob(target.author)} AND uuid_hi = ${target.uuid.msb} AND uuid_lo = ${target.uuid.lsb}")
     }
 
+    // ---- Link preview queue ----
+
+    /** Queues fetching a preview for [url] on this phone's own note [target]; a URL already queued keeps its place. */
+    suspend fun enqueuePreview(target: RecordKey, url: String, nowMs: Long = System.currentTimeMillis()) {
+        withContext(writer) {
+            writableDatabase.compileStatement(
+                "INSERT OR IGNORE INTO link_preview_queue (author, uuid_hi, uuid_lo, url, attempts, next_attempt_at_ms, last_error) VALUES (?, ?, ?, ?, 0, ?, '')",
+            ).use {
+                it.bindBlob(1, target.author.bytes())
+                it.bindLong(2, target.uuid.msb)
+                it.bindLong(3, target.uuid.lsb)
+                it.bindString(4, url)
+                it.bindLong(5, nowMs)
+                it.executeInsert()
+            }
+            log.i { "Queued a link preview for note ${target.uuid}" }
+        }
+        _changes.value++
+    }
+
+    suspend fun duePreviews(nowMs: Long, limit: Int = 10): List<PreviewJob> = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery(
+            "SELECT author, uuid_hi, uuid_lo, url, attempts FROM link_preview_queue WHERE next_attempt_at_ms <= $nowMs ORDER BY next_attempt_at_ms LIMIT $limit",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val key = runCatching { RecordKey(RecordType.NOTE, AuthorKey.of(c.getBlob(0)), Uuid7(c.getLong(1), c.getLong(2))) }.getOrNull() ?: continue
+                    add(PreviewJob(key, c.getString(3), c.getInt(4)))
+                }
+            }
+        }
+    }
+
+    /** URLs of [target] still waiting for a preview. */
+    suspend fun queuedPreviewUrls(target: RecordKey): Set<String> = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT url FROM link_preview_queue WHERE ${keyWhere(target)}", null).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+    }
+
+    suspend fun previewAttemptFailed(job: PreviewJob, nextAttemptAtMs: Long, error: String) {
+        withContext(writer) {
+            writableDatabase.compileStatement(
+                "UPDATE link_preview_queue SET attempts = attempts + 1, next_attempt_at_ms = ?, last_error = ? WHERE author = ? AND uuid_hi = ? AND uuid_lo = ? AND url = ?",
+            ).use {
+                it.bindLong(1, nextAttemptAtMs)
+                it.bindString(2, error.take(500))
+                it.bindBlob(3, job.target.author.bytes())
+                it.bindLong(4, job.target.uuid.msb)
+                it.bindLong(5, job.target.uuid.lsb)
+                it.bindString(6, job.url)
+                it.executeUpdateDelete()
+            }
+        }
+    }
+
+    suspend fun removeQueuedPreview(target: RecordKey, url: String) {
+        withContext(writer) { deleteQueuedPreview(writableDatabase, target, url) }
+        _changes.value++
+    }
+
+    private fun deleteQueuedPreview(db: SQLiteDatabase, target: RecordKey, url: String) {
+        db.compileStatement("DELETE FROM link_preview_queue WHERE author = ? AND uuid_hi = ? AND uuid_lo = ? AND url = ?").use {
+            it.bindBlob(1, target.author.bytes())
+            it.bindLong(2, target.uuid.msb)
+            it.bindLong(3, target.uuid.lsb)
+            it.bindString(4, url)
+            it.executeUpdateDelete()
+        }
+    }
+
+    // ---- Thumbnail bookkeeping (the files themselves are BlobStore's) ----
+
+    suspend fun blobRow(sha256: String): BlobRow? = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT sha256, byte_size, last_accessed_at_ms, cached FROM image_blobs WHERE sha256 = ?", arrayOf(sha256)).use { c ->
+            if (c.moveToFirst()) BlobRow(c.getString(0), c.getLong(1), c.getLong(2), c.getInt(3) != 0) else null
+        }
+    }
+
+    suspend fun markBlobCached(sha256: String, byteSize: Long, nowMs: Long) {
+        withContext(writer) {
+            writableDatabase.compileStatement("INSERT OR REPLACE INTO image_blobs (sha256, byte_size, last_accessed_at_ms, cached) VALUES (?, ?, ?, 1)").use {
+                it.bindString(1, sha256)
+                it.bindLong(2, byteSize)
+                it.bindLong(3, nowMs)
+                it.executeInsert()
+            }
+        }
+    }
+
+    suspend fun markBlobUncached(sha256: String) {
+        withContext(writer) {
+            writableDatabase.compileStatement("UPDATE image_blobs SET cached = 0 WHERE sha256 = ?").use {
+                it.bindString(1, sha256)
+                it.executeUpdateDelete()
+            }
+        }
+    }
+
+    suspend fun touchBlob(sha256: String, nowMs: Long) {
+        withContext(writer) {
+            writableDatabase.compileStatement("UPDATE image_blobs SET last_accessed_at_ms = ? WHERE sha256 = ? AND cached = 1").use {
+                it.bindLong(1, nowMs)
+                it.bindString(2, sha256)
+                it.executeUpdateDelete()
+            }
+        }
+    }
+
+    suspend fun cachedBlobBytes(): Long = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT COALESCE(SUM(byte_size), 0) FROM image_blobs WHERE cached = 1", null).use { if (it.moveToFirst()) it.getLong(0) else 0 }
+    }
+
+    /** Cached thumbnails, least recently used first. */
+    suspend fun cachedBlobsByAge(): List<BlobRow> = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT sha256, byte_size, last_accessed_at_ms FROM image_blobs WHERE cached = 1 ORDER BY last_accessed_at_ms, sha256", null).use { c ->
+            buildList { while (c.moveToNext()) add(BlobRow(c.getString(0), c.getLong(1), c.getLong(2), true)) }
+        }
+    }
+
+    suspend fun cachedBlobHashes(limit: Int = 4_096): List<String> = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT sha256 FROM image_blobs WHERE cached = 1 ORDER BY last_accessed_at_ms DESC LIMIT $limit", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+    }
+
+    /**
+     * Thumbnails stored previews point at that this phone has never had. Evicted ones keep their
+     * row, so sync doesn't download them straight back.
+     */
+    suspend fun wantedBlobHashes(limit: Int = 1_024): List<String> = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery(
+            "SELECT DISTINCT image_sha256 FROM link_previews WHERE image_sha256 IS NOT NULL AND author = target_author " +
+                "AND image_sha256 NOT IN (SELECT sha256 FROM image_blobs) LIMIT $limit",
+            null,
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    }
+
+    /** Whether any stored preview points at [sha256]; only such thumbnails are accepted from others. */
+    suspend fun isImageReferenced(sha256: String): Boolean = withContext(Dispatchers.IO) {
+        readableDatabase.rawQuery("SELECT 1 FROM link_previews WHERE image_sha256 = ? LIMIT 1", arrayOf(sha256)).use { it.moveToFirst() }
+    }
+
     // ---- Decoding ----
 
     // Every stored record was verified before it was inserted; reading back only parses it.
     private fun decode(record: SignedRecord): VerifiedRecord? = try {
         Records.decodeUnverified(record)
     } catch (e: Exception) {
-        log.w(e) { "Skipping an unreadable stored ${record.type}" }
+        log.w(e) { "Skipping an unreadable stored ${record.knownType ?: record.typeCode}" }
         null
     }
 
@@ -532,11 +950,23 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
 
     private fun blob(author: AuthorKey) = "X'${author.hex}'"
 
+    private fun keyWhere(key: RecordKey) = "author = ${blob(key.author)} AND uuid_hi = ${key.uuid.msb} AND uuid_lo = ${key.uuid.lsb}"
+
     companion object {
         const val NAME = "notes.db"
         const val PAGE = 50
         const val MAX_NICKNAME = 40
-        private const val VERSION = 1
+        const val VERSION = 2
+        const val MAX_UNKNOWN_RECORDS = 5_000L
+        const val MAX_UNKNOWN_BYTES = 16L * 1024 * 1024
+
+        /** Tables of the known record types, keyed the same way: (author, uuid_hi, uuid_lo). */
+        private val TABLES = listOf(
+            "notes" to RecordType.NOTE,
+            "weather_annotations" to RecordType.WEATHER_ANNOTATION,
+            "link_previews" to RecordType.LINK_PREVIEW,
+            "preview_removals" to RecordType.PREVIEW_REMOVAL,
+        )
         private const val INSERT_NOTE =
             "INSERT OR IGNORE INTO notes (author, uuid_hi, uuid_lo, created_at_ms, text, payload, signature, received_at_ms, origin, " +
                 "captured_count, location_status, weather_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -545,5 +975,13 @@ class NoteStore(context: Context) : SQLiteOpenHelper(context, NAME, null, VERSIO
         private const val INSERT_ANNOTATION =
             "INSERT OR IGNORE INTO weather_annotations (author, uuid_hi, uuid_lo, target_author, target_hi, target_lo, observed_at_ms, " +
                 "fetched_at_ms, payload, signature, received_at_ms, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        private const val INSERT_PREVIEW =
+            "INSERT OR IGNORE INTO link_previews (author, uuid_hi, uuid_lo, target_author, target_hi, target_lo, url, fetched_at_ms, image_sha256, " +
+                "payload, signature, received_at_ms, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        private const val INSERT_REMOVAL =
+            "INSERT OR IGNORE INTO preview_removals (author, uuid_hi, uuid_lo, target_author, target_hi, target_lo, url, payload, signature, " +
+                "received_at_ms, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        private const val INSERT_UNKNOWN =
+            "INSERT OR IGNORE INTO unknown_records (type_code, author, uuid_hi, uuid_lo, payload, signature, received_at_ms, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
     }
 }

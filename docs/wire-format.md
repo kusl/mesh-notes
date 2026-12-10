@@ -23,14 +23,24 @@ allowed (newer versions may add fields); they are covered by the signature and r
 
 ## 2. Records
 
-There are exactly two record types. Both are immutable: there is no edit, no delete, no tombstone.
+There are four record types so far. All are immutable: there is no edit and no delete. A
+`PreviewRemoval` is the only tombstone, and it only hides a link preview card; the note itself can
+never be edited or removed.
 
 | `recordType` | Name | Identified by |
 |---|---|---|
 | 1 | `Note` | (`authorPublicKey`, `uuid`) |
 | 2 | `WeatherAnnotation` | (`annotationAuthorPublicKey`, `annotationUuid`), pointing at (`targetAuthorPublicKey`, `targetNoteUuid`) |
+| 3 | `LinkPreview` | (`authorPublicKey`, `uuid`), pointing at (`targetAuthorPublicKey`, `targetNoteUuid`); author must equal target author |
+| 4 | `PreviewRemoval` | (`authorPublicKey`, `uuid`), pointing at (`targetAuthorPublicKey`, `targetNoteUuid`, `url`); author must equal target author |
 
 Sync manifests identify every record as (`recordType`, `authorPublicKey`, `uuid`).
+
+**Types from the future.** A record whose `recordType` (a positive integer) this version doesn't
+know is still checked (canonical CBOR envelope and payload of at most 64 KiB, the shared fields 0–4,
+`keyType` `"ED25519"`, and the signature over the exact payload received), then stored as is and
+relayed byte for byte. A phone keeps at most 5,000 such records or 16 MiB of them. Every payload
+also tolerates map keys it doesn't know.
 
 ### UUIDs
 
@@ -163,6 +173,55 @@ The weather is for the target note's **creation hour** (from its UUID), never fo
 lookup. Anyone may annotate any note; readers show who did. The Mesh Notes app only annotates its own
 author's notes, and prefers the note author's own annotation when it has several.
 
+### `LinkPreview` payload
+
+A snapshot of what an `https://` link in the note pointed at, fetched by the note's author's phone
+and never refreshed. Receivers never contact the linked site.
+
+| Key | Field | CBOR type |
+|---:|---|---|
+| 0–4 | shared fields (`recordType` 3) | |
+| 5 | `targetAuthorPublicKey` | bytes(32), must equal field 3 |
+| 6 | `targetNoteUuid` | bytes(16) |
+| 7 | `url` | text, `https://`, at most 2,048 characters, exactly as it appears in the note |
+| 8 | `resolvedUrl` | text, `https://`, at most 2,048 characters; omitted when equal to `url` |
+| 9 | `fetchedAtMs` | uint |
+| 10 | `title` | text, at most 200 characters (optional) |
+| 11 | `description` | text, at most 400 characters (optional) |
+| 12 | `siteName` | text, at most 80 characters (optional) |
+| 13 | `imageSha256` | bytes(32): SHA-256 of the WebP thumbnail (optional) |
+| 14 | `imageBytes` | uint, at most 262,144 (optional) |
+| 15 | `imageWidth` | uint, 1–4,096 (optional) |
+| 16 | `imageHeight` | uint, 1–4,096 (optional) |
+
+Fields 13–16 are all present or all absent. Text is plain text (HTML entities decoded, control
+characters and bidirectional overrides removed, whitespace collapsed) and bounded when signed;
+readers check the bounds and clean it again. Titles come from Open Graph (`og:title`), then Twitter
+cards (`twitter:title`), then `<title>`; descriptions likewise (`og:description`,
+`twitter:description`, `<meta name="description">`). The domain a reader shows is always the host
+of `resolvedUrl` (else `url`) without a leading `www.`, never the page's `og:url`.
+
+### `PreviewRemoval` payload
+
+| Key | Field | CBOR type |
+|---:|---|---|
+| 0–4 | shared fields (`recordType` 4) | |
+| 5 | `targetAuthorPublicKey` | bytes(32), must equal field 3 |
+| 6 | `targetNoteUuid` | bytes(16) |
+| 7 | `url` | text, `https://`, at most 2,048 characters |
+
+**Which card shows.** For each (`targetAuthor`, `targetNoteUuid`, `url`), consider only records by
+the note's author. Ignore every `LinkPreview` whose UUID is not greater than the greatest
+`PreviewRemoval` UUID for that URL; of the rest, show the one with the greatest UUIDv7 timestamp,
+then the greatest `fetchedAtMs`, then the greatest UUID. Both kinds are kept and relayed forever, so
+the answer is the same whatever order records arrive in, before or after their note.
+
+### Thumbnails
+
+A preview's picture is a WebP of about 400 px width (≤ 30 KB in practice, 256 KiB at most),
+content-addressed by its SHA-256 and kept outside the record. Every receiver checks that the bytes
+hash to `imageSha256` and decode as an image before storing or serving them. Phones may evict
+thumbnails (least recently used, 50 MiB budget down to 40 MiB); the record stays.
 ## 3. Signatures
 
 ```
@@ -175,8 +234,9 @@ can't be passed off as a signature over anything else. Verify with the `authorPu
 **inside** the payload, over the payload bytes exactly as received. Don't re-encode before verifying.
 
 A record is valid when: the payload is canonical CBOR as in §1; it is a map with the shared fields;
-`recordType` matches the envelope; `keyType` is `"ED25519"`; the signature is 64 bytes and verifies.
-Invalid records are dropped (and logged), never stored or relayed.
+`recordType` matches the envelope; `keyType` is `"ED25519"`; the signature is 64 bytes and verifies;
+and for `LinkPreview` and `PreviewRemoval`, the author is the target note's author (checked even
+before the note itself has arrived). Invalid records are dropped (and logged), never stored or relayed.
 
 ### Envelope
 
@@ -210,9 +270,14 @@ Signature (with RFC 8032 test 1's private key):
 ## 4. Bundles: `.meshnotes` files and QR text
 
 ```
-bundle = CBOR {0: "meshnotes-bundle", 1: 1, 2: [envelope, ...]}
+bundle = CBOR {0: "meshnotes-bundle", 1: 1, 2: [envelope, ...], 3: [[sha256 bytes(32), webp bytes], ...]}
 text   = "meshnotes:v1:" + base64url(bundle)          (RFC 4648 §5, no padding)
 ```
+
+Key 3 (thumbnails) is optional and only written to files; readers that don't know it ignore it.
+Pairs whose bytes don't hash to their name are dropped on import, and thumbnails are only kept when
+*Sync preview images* is on. QR codes never carry key 3: a note's QR code holds the note with its
+annotations, previews and removals if that fits, else the note with its annotations, else the note.
 
 Files have the extension `.meshnotes` (MIME `application/vnd.meshnotes+cbor`; shared as
 `application/octet-stream`). The text form is what QR codes hold; readers accept either Base64
@@ -229,17 +294,28 @@ one request per connection (`Connection: close`). Bodies are at most 32 MiB.
 
 | Request | Body | Response body |
 |---|---|---|
-| `GET /meshnotes/v1/hello` | – | `{0: protocol version (1), 1: instance name, 2: record count}` |
+| `GET /meshnotes/v1/hello` | – | `{0: protocol version (1), 1: instance name, 2: record count, 3: [capability, ...]}` |
 | `GET /meshnotes/v1/manifest` | – | `[[recordType, authorPublicKey, uuid], ...]`: every record held |
 | `POST /meshnotes/v1/records/get` | `[[recordType, authorPublicKey, uuid], ...]`, at most 2,000 | `[envelope, ...]`: those held, in the order asked |
 | `POST /meshnotes/v1/records/put` | `[envelope, ...]` | `{0: added, 1: already held, 2: rejected}` |
+| `POST /meshnotes/v1/blobs/has` | `[sha256, ...]`, at most 512 | `[sha256, ...]`: those held |
+| `POST /meshnotes/v1/blobs/get` | `[sha256, ...]`, at most 16 | `[[sha256, webp], ...]`: those held |
+| `POST /meshnotes/v1/blobs/put` | `[[sha256, webp], ...]`, at most 16 | `{0: stored, 1: already held, 2: rejected}` |
+
+Hello key 3 is optional; version 1 readers that only read keys 0–2 are unaffected, and the protocol
+version stays 1. Capabilities so far: `"blobs-v1"` (serves the blob endpoints) and `"records-any"`
+(stores and relays record types it doesn't know). A peer without `"records-any"` is only sent types
+1 and 2. Blob endpoints are only called on peers that advertise `"blobs-v1"`, and only while *Sync
+preview images* is on. A server refuses a pushed thumbnail when that setting is off, when no stored
+preview points at it, or when it doesn't hash to its name or decode.
 
 Errors use ordinary status codes (400, 404, 413, 431, 501, 503) with a short plain-text body.
 
 One sync, as the app does it: `hello` (check protocol 1) → `manifest` → `get` what's missing, 200
-at a time, verifying each record → `put` what the peer is missing, 200 at a time. Notes go before
-annotations, oldest first. Records of unknown types in a manifest or a record list are skipped, so
-peers of different versions still sync what they share.
+at a time, verifying each record → `put` what the peer is missing, 200 at a time → thumbnails
+(`has`, then `get` what the peer holds and our previews point at, then `put` what it lacks). Records
+go in type order, oldest first, so notes go before what points at them. Records of unknown types
+are carried like any other.
 
 Example manifest entry for the note above:
 `81 83 01 5820 d75a…511a 50 0189abcdef017abc923456789abcdef0`.

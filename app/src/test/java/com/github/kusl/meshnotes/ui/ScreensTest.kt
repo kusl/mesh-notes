@@ -230,5 +230,10 @@ class ScreensTest {
         assertTrue(settings.reduceMotion)
         compose.onNodeWithContentDescription("Open-Meteo weather").performScrollTo().performClick()
         assertEquals(false, settings.weatherLookup)
+        assertTrue(settings.linkPreviews && settings.syncPreviewImages)
+        compose.onNodeWithContentDescription("Link previews").performScrollTo().performClick()
+        assertEquals(false, settings.linkPreviews)
+        compose.onNodeWithContentDescription("Sync preview images").performScrollTo().performClick()
+        assertEquals(false, settings.syncPreviewImages)
     }
 }

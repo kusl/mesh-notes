@@ -55,6 +55,14 @@ as Grayjay or NewPipe) and pick Mesh Notes: the New note screen opens with the t
 under a title line when the app sends one, after anything you'd already typed. Nothing is posted
 until you tap Post. Shared `.meshnotes` files and `meshnotes:v1:` text are imported instead.
 
+**Links and previews.** Links in notes are tappable, old notes included. For `https://` links in
+your own notes, the composer fetches a small preview (title, description, a little picture and the
+site's real domain) while you type; tap × on any you don't want. Posting never waits for it: links
+still loading, or typed offline, get their previews later. Previews are signed by you and travel
+with the note; other phones show them without ever contacting the site. You can remove a preview
+later (a signed removal spreads like any record) or fetch previews for an older note from its
+detail screen. Turn **Link previews** or **Sync preview images** off in Settings.
+
 **Feed.** Every note, newest first by the time it was *written* (from its UUIDv7), however late it
 arrived. Search the text; filter to all authors, just you, or any set of authors. Each card shows
 the verified-signature badge, a weather summary and how many readings were captured.

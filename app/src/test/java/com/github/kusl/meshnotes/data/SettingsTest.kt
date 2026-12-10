@@ -18,6 +18,11 @@ class SettingsTest {
         assertFalse(s.sharingConsent)
         assertFalse(s.foregroundRelay)
         assertFalse(s.keyBackedUp)
+        assertTrue(s.linkPreviews)
+        assertTrue(s.syncPreviewImages)
+        // A settings file from before link previews loads with both on.
+        val old = StoreJson.decodeFromString(Settings.serializer(), """{"sound":true,"keyBackedUp":true}""")
+        assertTrue(old.linkPreviews && old.syncPreviewImages)
     }
 
     @Test
