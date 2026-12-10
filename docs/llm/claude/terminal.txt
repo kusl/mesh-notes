@@ -1,6 +1,6 @@
 kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 729361 bytes, ~182340 tokens
-  git-tracked files in tree: 150
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730507 bytes, ~182626 tokens
+  git-tracked files in tree: 154
   exported text files: 128, content files (tree only): 0, path only: 1
   largest exported:
        47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
@@ -14,307 +14,13 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 729361 bytes, ~18234
        14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
        14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
 
-real	0m0.641s
-user	0m0.299s
-sys	0m0.362s
-origin
-
-real	0m0.003s
-user	0m0.000s
-sys	0m0.002s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (up to date)
-
-real	0m0.493s
-user	0m0.008s
-sys	0m0.006s
-Reusing configuration cache.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.robolectric.nativeruntime.DefaultNativeRuntimeLoader in an unnamed module
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
-
-
-> Task :app:testDebugUnitTest
-
-LinkPreviewScreensTest > the feed shows a card per link with the real domain, cards open links and the rest opens the note FAILED
-    java.lang.AssertionError at LinkPreviewScreensTest.kt:125
-
-158 tests completed, 1 failed
-
-> Task :app:testDebugUnitTest FAILED
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-
-BUILD FAILED in 11s
-33 actionable tasks: 1 executed, 32 up-to-date
-Configuration cache entry reused.
-
-real    0m11.876s
-user    0m1.096s
-sys     0m0.138s
-kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-feed-test.patch
-
-real	0m0.012s
-user	0m0.000s
-sys	0m0.003s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730484 bytes, ~182621 tokens
-  git-tracked files in tree: 152
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.659s
-user	0m0.303s
-sys	0m0.376s
-origin
-
-real	0m0.001s
-user	0m0.000s
-sys	0m0.001s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (fast-forwardable)
-
-real	0m0.524s
-user	0m0.007s
-sys	0m0.009s
-Reusing configuration cache.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.robolectric.nativeruntime.DefaultNativeRuntimeLoader in an unnamed module
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
-
-
-> Task :app:testDebugUnitTest
-
-LinkPreviewScreensTest > the feed shows a card per link with the real domain, cards open links and the rest opens the note FAILED
-    java.lang.AssertionError at LinkPreviewScreensTest.kt:131
-
-158 tests completed, 1 failed
-
-> Task :app:testDebugUnitTest FAILED
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-
-BUILD FAILED in 13s
-33 actionable tasks: 5 executed, 28 up-to-date
-Configuration cache entry reused.
-
-real    0m13.995s
-user    0m1.054s
-sys     0m0.175s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730484 bytes, ~182621 tokens
-  git-tracked files in tree: 152
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.657s
-user	0m0.292s
-sys	0m0.384s
-origin
-
-real	0m0.002s
-user	0m0.001s
-sys	0m0.000s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (up to date)
-
-real	0m0.460s
-user	0m0.006s
-sys	0m0.008s
-Reusing configuration cache.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.robolectric.nativeruntime.DefaultNativeRuntimeLoader in an unnamed module
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
-
-
-> Task :app:testDebugUnitTest
-
-LinkPreviewScreensTest > the feed shows a card per link with the real domain, cards open links and the rest opens the note FAILED
-    java.lang.AssertionError at LinkPreviewScreensTest.kt:131
-
-158 tests completed, 1 failed
-
-> Task :app:testDebugUnitTest FAILED
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-
-BUILD FAILED in 10s
-33 actionable tasks: 1 executed, 32 up-to-date
-Configuration cache entry reused.
-
-real    0m10.878s
-user    0m1.017s
-sys     0m0.148s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730484 bytes, ~182621 tokens
-  git-tracked files in tree: 152
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.661s
-user	0m0.302s
-sys	0m0.373s
+real	0m0.643s
+user	0m0.297s
+sys	0m0.368s
 origin
 
 real	0m0.003s
 user	0m0.001s
-sys	0m0.001s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (up to date)
-
-real	0m0.423s
-user	0m0.008s
-sys	0m0.007s
-Reusing configuration cache.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.robolectric.nativeruntime.DefaultNativeRuntimeLoader in an unnamed module
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
-
-
-> Task :app:testDebugUnitTest
-
-LinkPreviewScreensTest > the feed shows a card per link with the real domain, cards open links and the rest opens the note FAILED
-    java.lang.AssertionError at LinkPreviewScreensTest.kt:131
-
-158 tests completed, 1 failed
-
-> Task :app:testDebugUnitTest FAILED
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-
-BUILD FAILED in 10s
-33 actionable tasks: 1 executed, 32 up-to-date
-Configuration cache entry reused.
-
-real    0m10.861s
-user    0m1.056s
-sys     0m0.148s
-kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-feed-test-2.patch
-
-real	0m0.002s
-user	0m0.001s
-sys	0m0.001s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730466 bytes, ~182616 tokens
-  git-tracked files in tree: 153
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.661s
-user	0m0.299s
-sys	0m0.380s
-origin
-
-real	0m0.002s
-user	0m0.000s
 sys	0m0.002s
 * remote origin
   Fetch URL: git@github.com:kusl/mesh-notes.git
@@ -329,20 +35,15 @@ sys	0m0.002s
     main pushes to main (fast-forwardable)
 
 real	0m0.520s
-user	0m0.009s
-sys	0m0.005s
+user	0m0.006s
+sys	0m0.008s
 Reusing configuration cache.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.robolectric.nativeruntime.DefaultNativeRuntimeLoader in an unnamed module
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
-
-BUILD SUCCESSFUL in 12s
-33 actionable tasks: 2 executed, 31 up-to-date
+BUILD SUCCESSFUL in 690ms
+33 actionable tasks: 33 up-to-date
 Configuration cache entry reused.
 
-real    0m12.536s
-user    0m1.067s
-sys     0m0.145s
+real    0m0.754s
+user	0m0.911s
+sys	0m0.105s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
