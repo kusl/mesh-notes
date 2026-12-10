@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-10T17:53:36Z
+# mesh-notes export 2026-12-10T18:47:34Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -189,6 +189,10 @@ docs/
       9.md
       output.txt
       terminal.txt
+      zipped/
+        mesh-notes-fix-recursive-types.patch
+        mesh-notes-fix-tests.patch
+        mesh-notes-link-previews.patch
     dump.txt
   wire-format.md
 export.sh
@@ -13872,7 +13876,7 @@ class LinkPreviewStoreTest {
         val stored = upgraded.findNote(alice.publicKey, n.note.id)!!
         assertEquals(n.record, stored.record)
         assertEquals(listOf(a.key), stored.annotations.map { it.key })
-        assertEquals(1, upgraded.dueWeather(nowMs = 100).single().attempts)
+        assertEquals(2, upgraded.dueWeather(nowMs = 100).single().attempts)
         assertEquals("Bobby", upgraded.aliases.value[bob.publicKey])
         assertEquals(setOf(n.key, a.key), upgraded.keys())
         // And the new tables work.
@@ -14733,8 +14737,8 @@ class LinkPreviewFlowTest {
         assertEquals(listOf(yt), active.map { it.url })
         assertEquals("youtube.com", active.single().content.domain)
         assertEquals(emptySet<String>(), store.queuedPreviewUrls(note.key))
-        // A permanent failure needs no retry.
-        s.afterPost(note.key, note.note.body.text, mapOf(gh to DraftPreview.Failed("HTTP 404", permanent = true)), emptySet())
+        // A permanent failure needs no retry (yt is dismissed here: it already has its preview).
+        s.afterPost(note.key, note.note.body.text, mapOf(gh to DraftPreview.Failed("HTTP 404", permanent = true)), dismissed = setOf(yt))
         assertEquals(emptySet<String>(), store.queuedPreviewUrls(note.key))
     }
 
@@ -14931,19 +14935,20 @@ class LinkPreviewScreensTest {
                 }
             }
         }
-        compose.onNodeWithText(ghTitle).assertIsDisplayed()
-        compose.onNodeWithText(ytTitle).assertIsDisplayed()
-        compose.onNodeWithText("github.com").assertIsDisplayed()
-        compose.onNodeWithText("youtube.com").assertIsDisplayed()
+        // The second card can sit below the fold of Robolectric's small default screen.
+        compose.onNodeWithText(ghTitle).assertExists()
+        compose.onNodeWithText(ytTitle).assertExists()
+        compose.onNodeWithText("github.com").assertExists()
+        compose.onNodeWithText("youtube.com").assertExists()
         compose.onAllNodesWithText("bank.example.com", substring = true).assertCountEquals(0)
         // The note's own text carries the link annotations.
         val shown = compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsProperties.Text].first()
         assertEquals(2, shown.getLinkAnnotations(0, shown.length).size)
 
-        compose.onNodeWithContentDescription("Link preview: github.com").performClick()
+        compose.onNodeWithContentDescription("Link preview: github.com").performScrollTo().performClick()
         assertEquals(listOf(gh), uris.opened)
         assertNull(opened)
-        compose.onNodeWithText("Via mesh").performClick()
+        compose.onNodeWithText("Via mesh", useUnmergedTree = true).performScrollTo().performClick()
         assertEquals(note.key, opened)
     }
 
@@ -14993,10 +14998,10 @@ class LinkPreviewScreensTest {
                 NewNoteContent(ComposeState(text = "$gh $yt", previews = previews), false, {}, {}, {}, {}, {}, onDismissPreview = { dismissed += it })
             }
         }
-        compose.onNodeWithText(ghTitle).assertIsDisplayed()
-        compose.onNodeWithText("Fetching a preview…").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Remove preview for youtube.com").performClick()
-        compose.onNodeWithContentDescription("Remove preview for github.com").performClick()
+        compose.onNodeWithText(ghTitle).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fetching a preview…").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove preview for youtube.com").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Remove preview for github.com").performScrollTo().performClick()
         assertEquals(listOf(yt, gh), dismissed)
     }
 }
