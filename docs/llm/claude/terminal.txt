@@ -17,4 +17,9 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 728842 bytes, ~18221
 real	0m2.546s
 user	0m0.307s
 sys	0m0.389s
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-fix-recursive-types.patch
+
+real	0m0.004s
+user	0m0.001s
+sys	0m0.002s
 kushal@fedora:~/src/kotlin/mesh-notes$ 

@@ -88,7 +88,8 @@ class AppContainer(
     // Only this phone's own notes ever cause a request to a linked site; received previews never do.
     private val previewFetcher = LinkPreviewFetcher(SystemDns, PublicAddressPolicy, UrlConnectionTransport(PublicAddressPolicy), imageTranscoder)
 
-    val linkPreviews = LinkPreviewService(
+    // Explicit types: these two refer to each other, which inference can't resolve.
+    val linkPreviews: LinkPreviewService = LinkPreviewService(
         store = store,
         blobs = blobs,
         fetcher = { url -> runInterruptible(Dispatchers.IO) { previewFetcher.fetch(url) } },
@@ -98,7 +99,7 @@ class AppContainer(
         onQueued = { previewQueue.trigger() },
     )
 
-    val previewQueue = LinkPreviewQueue(
+    val previewQueue: LinkPreviewQueue = LinkPreviewQueue(
         store = store,
         service = linkPreviews,
         me = { (identity.state.value as? IdentityState.Ready)?.publicKey },
