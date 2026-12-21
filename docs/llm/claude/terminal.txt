@@ -399,3 +399,134 @@ Mem:            14Gi        11Gi       248Mi       246Mi       3.8Gi       3.5Gi
 Swap:          8.0Gi       1.4Gi       6.6Gi
 231M	.
 kushal@fedora:~/src/kotlin/mesh-notes$ 
+
+kushal@fedora:~/src/dotnet/myblazorplayground$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732393 bytes, ~183098 tokens
+  git-tracked files in tree: 155
+  exported text files: 128, content files (tree only): 0, path only: 1
+  largest exported:
+       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
+       34503  LICENSE
+       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
+       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
+       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
+       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
+       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
+       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
+       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
+       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
+
+real	0m0.667s
+user	0m0.287s
+sys	0m0.401s
+origin
+
+real	0m0.003s
+user	0m0.002s
+sys	0m0.001s
+* remote origin
+  Fetch URL: git@github.com:kusl/mesh-notes.git
+  Push  URL: git@github.com:kusl/mesh-notes.git
+  HEAD branch: main
+  Remote branches:
+    dependabot/gradle/gradle-53e625b5e3 tracked
+    dependabot/gradle/gradle-ecc56b089d tracked
+    main                                tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (fast-forwardable)
+
+real	0m0.683s
+user	0m0.008s
+sys	0m0.006s
+Reusing configuration cache.
+
+BUILD SUCCESSFUL in 613ms
+1 actionable task: 1 executed
+Configuration cache entry reused.
+
+real    0m0.674s
+user	0m0.821s
+sys	0m0.083s
+Reusing configuration cache.
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
+
+> Task :app:lintReportDebug
+Wrote HTML report to file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/lint-results-debug.sarif
+
+BUILD SUCCESSFUL in 1s
+108 actionable tasks: 45 executed, 61 from cache, 2 up-to-date
+Configuration cache entry reused.
+
+real    0m1.505s
+user    0m0.950s
+sys     0m0.113s
+Reusing configuration cache.
+
+[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 570ms
+109 actionable tasks: 3 executed, 106 up-to-date
+Configuration cache entry reused.
+
+real    0m0.629s
+user	0m0.933s
+sys	0m0.106s
+Reusing configuration cache.
+
+[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 599ms
+109 actionable tasks: 3 executed, 106 up-to-date
+Configuration cache entry reused.
+
+real    0m0.650s
+user    0m0.972s
+sys     0m0.097s
+Reusing configuration cache.
+
+BUILD SUCCESSFUL in 553ms
+43 actionable tasks: 1 executed, 42 up-to-date
+Configuration cache entry reused.
+
+real    0m0.615s
+user    0m0.933s
+sys	0m0.137s
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p3  952G  621G  328G  66% /
+devtmpfs        4.0M     0  4.0M   0% /dev
+tmpfs           7.5G   24M  7.5G   1% /dev/shm
+efivarfs        148K  102K   42K  72% /sys/firmware/efi/efivars
+tmpfs           3.0G  2.8M  3.0G   1% /run
+none            1.0M     0  1.0M   0% /run/credentials/systemd-journald.service
+none            1.0M     0  1.0M   0% /run/credentials/systemd-resolved.service
+tmpfs           7.5G  194M  7.3G   3% /tmp
+/dev/nvme0n1p3  952G  621G  328G  66% /home
+/dev/nvme0n1p2  2.0G  667M  1.2G  37% /boot
+/dev/nvme0n1p1  599M   21M  579M   4% /boot/efi
+tmpfs           1.0M     0  1.0M   0% /run/stratisd/ns_mounts
+tmpfs           1.5G   42M  1.5G   3% /run/user/1000
+               total        used        free      shared  buff/cache   available
+Mem:            14Gi        11Gi       606Mi        63Mi       3.3Gi       3.5Gi
+Swap:          8.0Gi       1.7Gi       6.3Gi
+229M	.
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
