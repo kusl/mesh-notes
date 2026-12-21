@@ -1,5 +1,5 @@
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730507 bytes, ~182626 tokens
+kushal@fedora:~/src/dotnet/myblazorplayground$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
+Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732381 bytes, ~183095 tokens
   git-tracked files in tree: 154
   exported text files: 128, content files (tree only): 0, path only: 1
   largest exported:
@@ -14,19 +14,20 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 730507 bytes, ~18262
        14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
        14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
 
-real	0m0.643s
-user	0m0.297s
-sys	0m0.368s
+real	0m0.629s
+user	0m0.273s
+sys	0m0.381s
 origin
 
-real	0m0.003s
+real	0m0.001s
 user	0m0.001s
-sys	0m0.002s
+sys	0m0.000s
 * remote origin
   Fetch URL: git@github.com:kusl/mesh-notes.git
   Push  URL: git@github.com:kusl/mesh-notes.git
   HEAD branch: main
   Remote branches:
+    dependabot/gradle/gradle-53e625b5e3 tracked
     dependabot/gradle/gradle-ecc56b089d tracked
     main                                tracked
   Local branch configured for 'git pull':
@@ -34,16 +35,47 @@ sys	0m0.002s
   Local ref configured for 'git push':
     main pushes to main (fast-forwardable)
 
-real	0m0.520s
-user	0m0.006s
-sys	0m0.008s
-Reusing configuration cache.
+real	0m0.597s
+user	0m0.009s
+sys	0m0.005s
+Starting a Gradle Daemon, 1 busy Daemon could not be reused, use --status for details
+Calculating task graph as no cached configuration is available for tasks: testDebugUnitTest
 
-BUILD SUCCESSFUL in 690ms
-33 actionable tasks: 33 up-to-date
-Configuration cache entry reused.
+> Task :app:compileDebugKotlin
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/MeshServer.kt:81:9 Unused return value of 'runCatching'.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/MeshServer.kt:167:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:122:20 Unused return value of 'runCatching'.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:123:23 Unused return value of 'runCatching'.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:128:9 Unused return value of 'runCatching'.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:153:21 Unused return value of 'runCatching'.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt:202:70 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
+w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt:324:32 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/home/kushal/.gradle/caches/modules-2/files-2.1/org.conscrypt/conscrypt-openjdk-uber/2.8.0/69c08720637bd82fa7c9c3bae7f3ab862b383555/conscrypt-openjdk-uber-2.8.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
 
-real    0m0.754s
-user	0m0.911s
-sys	0m0.105s
+
+[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 3s
+33 actionable tasks: 33 executed
+Configuration cache entry stored.
+
+real    1m4.290s
+user    0m1.552s
+sys     0m0.278s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
+
+
+
+
+
+
+
+
+
+
+
+
+
