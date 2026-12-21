@@ -1,71 +1,4 @@
-kushal@fedora:~/src/dotnet/myblazorplayground$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732381 bytes, ~183095 tokens
-  git-tracked files in tree: 154
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.629s
-user	0m0.273s
-sys	0m0.381s
-origin
-
-real	0m0.001s
-user	0m0.001s
-sys	0m0.000s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-53e625b5e3 tracked
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (fast-forwardable)
-
-real	0m0.597s
-user	0m0.009s
-sys	0m0.005s
-Starting a Gradle Daemon, 1 busy Daemon could not be reused, use --status for details
-Calculating task graph as no cached configuration is available for tasks: testDebugUnitTest
-
-> Task :app:compileDebugKotlin
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/MeshServer.kt:81:9 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/MeshServer.kt:167:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:122:20 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:123:23 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:128:9 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:153:21 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt:202:70 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt:324:32 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
-WARNING: A restricted method in java.lang.System has been called
-WARNING: java.lang.System::load has been called by org.conscrypt.NativeLibraryUtil in an unnamed module (file:/home/kushal/.gradle/caches/modules-2/files-2.1/org.conscrypt/conscrypt-openjdk-uber/2.8.0/69c08720637bd82fa7c9c3bae7f3ab862b383555/conscrypt-openjdk-uber-2.8.0.jar)
-WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
-WARNING: Restricted methods will be blocked in a future release unless native access is enabled
-
-
-[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
-
-BUILD SUCCESSFUL in 1m 3s
-33 actionable tasks: 33 executed
-Configuration cache entry stored.
-
-real    1m4.290s
-user    0m1.552s
-sys     0m0.278s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew
+kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
 Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732393 bytes, ~183098 tokens
   git-tracked files in tree: 155
   exported text files: 128, content files (tree only): 0, path only: 1
@@ -81,74 +14,9 @@ Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732393 bytes, ~18309
        14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
        14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
 
-real	0m0.665s
-user	0m0.285s
-sys	0m0.386s
-origin
-
-real	0m0.003s
-user	0m0.000s
-sys	0m0.003s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-53e625b5e3 tracked
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (fast-forwardable)
-
-real	0m0.611s
-user	0m0.005s
-sys	0m0.010s
-Calculating task graph as no cached configuration is available for tasks: 
-
-> Task :help
-
-Welcome to Gradle 9.9.4.
-
-To run a build, run gradlew <task> ...
-
-To see a list of available tasks, run gradlew tasks
-
-To see more detail about a task, run gradlew help --task <task>
-
-To see a list of command-line options, run gradlew --help
-
-For more detail on using Gradle, see https://docs.gradle.org/9.9.4/userguide/command_line_interface.html
-
-For troubleshooting, visit https://help.gradle.org
-
-BUILD SUCCESSFUL in 807ms
-1 actionable task: 1 executed
-Configuration cache entry stored.
-
-real    0m0.881s
-user    0m0.889s
-sys	0m0.121s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew tasks
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732393 bytes, ~183098 tokens
-  git-tracked files in tree: 155
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.653s
-user	0m0.259s
-sys	0m0.409s
+real	0m0.655s
+user	0m0.284s
+sys	0m0.402s
 origin
 
 real	0m0.002s
@@ -167,177 +35,47 @@ sys	0m0.002s
   Local ref configured for 'git push':
     main pushes to main (fast-forwardable)
 
-real	0m0.614s
-user	0m0.008s
-sys	0m0.005s
-Calculating task graph as no cached configuration is available for tasks: tasks
+real	0m0.718s
+user	0m0.007s
+sys	0m0.007s
+Reusing configuration cache.
 
-> Task :tasks
+BUILD SUCCESSFUL in 462ms
+33 actionable tasks: 33 up-to-date
+Configuration cache entry reused.
 
-------------------------------------------------------------
-Tasks runnable from root project 'mesh-notes'
-------------------------------------------------------------
+real    0m0.522s
+user    0m0.788s
+sys	0m0.094s
+Reusing configuration cache.
 
-Android tasks
--------------
-signingReport - Displays the signing info for the base and test modules
-
-Build tasks
------------
-assemble - Assemble main outputs for all the variants.
-assembleAndroidTest - Assembles all the Test applications.
-assembleUnitTest - Assembles all the unit test applications.
-build - Assembles and tests this project.
-buildDependents - Assembles and tests this project and all projects that depend on it.
-buildNeeded - Assembles and tests this project and all projects it depends on.
-bundle - Assemble bundles for all the variants.
-clean - Deletes the build directory.
-compileDebugAndroidTestSources
-compileDebugSources
-compileDebugUnitTestSources
-compileReleaseSources
-
-Build Setup tasks
------------------
-init - Initializes a new Gradle build.
-updateDaemonJvm - Generates or updates the Gradle Daemon JVM criteria.
-wrapper - Generates Gradle wrapper files.
-
-Help tasks
-----------
-artifactTransforms - Displays the Artifact Transforms that can be executed in root project 'mesh-notes'.
-buildEnvironment - Displays all buildscript dependencies declared in root project 'mesh-notes'.
-dependencies - Displays all dependencies declared in root project 'mesh-notes'.
-dependencyInsight - Displays the insight into a specific dependency in root project 'mesh-notes'.
-help - Displays a help message.
-javaToolchains - Displays the detected java toolchains.
-kotlinDslAccessorsReport - Prints the Kotlin code for accessing the currently available project extensions.
-outgoingVariants - Displays the outgoing variants of root project 'mesh-notes'.
-projects - Displays the sub-projects of root project 'mesh-notes'.
-properties - Displays the properties of root project 'mesh-notes'.
-resolvableConfigurations - Displays the configurations that can be resolved in root project 'mesh-notes'.
-tasks - Displays the tasks runnable from root project 'mesh-notes' (some of the displayed tasks may belong to subprojects).
-
-Install tasks
--------------
-installDebug - Installs the Debug build.
-installDebugAndroidTest - Installs the android (on device) tests for the Debug build.
-installRelease - Installs the Release build.
-uninstallAll - Uninstall all applications.
-uninstallDebug - Uninstalls the Debug build.
-uninstallDebugAndroidTest - Uninstalls the android (on device) tests for the Debug build.
-uninstallRelease - Uninstalls the Release build.
-
-Verification tasks
-------------------
-check - Runs all checks.
-checkJetifier - Checks whether Jetifier is needed for the current project
-connectedAndroidTest - Installs and runs instrumentation tests for all flavors on connected devices.
-connectedCheck - Runs all device checks on currently connected devices.
-connectedDebugAndroidTest - Installs and runs the tests for debug on connected devices.
-deviceAndroidTest - Installs and runs instrumentation tests using all Device Providers.
-deviceCheck - Runs all device checks using Device Providers and Test Servers.
-lint - Runs lint on the default variant.
-lintDebug - Print text output from the corresponding lint report task
-lintFix - Runs lint on the default variant and applies any safe suggestions to the source code.
-lintRelease - Print text output from the corresponding lint report task
-lintVitalRelease - Print text output from the corresponding lint report task
-test - Run unit tests for all variants.
-testDebugUnitTest - Run unit tests for the debug build.
-updateLintBaseline - Updates the lint baseline using the default variant.
-
-To see all tasks and more detail, run gradlew tasks --all
-
-To see more detail about a task, run gradlew help --task <task>
-
-BUILD SUCCESSFUL in 938ms
+BUILD SUCCESSFUL in 542ms
 1 actionable task: 1 executed
-Configuration cache entry stored.
+Configuration cache entry reused.
 
-real    0m0.989s
-user    0m0.893s
-sys	0m0.102s
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732393 bytes, ~183098 tokens
-  git-tracked files in tree: 155
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.634s
-user	0m0.290s
-sys	0m0.377s
-origin
-
-real	0m0.002s
-user	0m0.000s
-sys	0m0.001s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-53e625b5e3 tracked
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (fast-forwardable)
-
-real	0m0.606s
-user	0m0.010s
-sys	0m0.004s
-Calculating task graph as no cached configuration is available for tasks: clean
-
-BUILD SUCCESSFUL in 603ms
-1 actionable task: 1 executed
-Configuration cache entry stored.
-
-real    0m0.652s
-user    0m0.798s
-sys	0m0.115s
-Calculating task graph as no cached configuration is available for tasks: build
-
-> Task :app:stripDebugDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
+real    0m0.603s
+user    0m0.806s
+sys	0m0.092s
+Reusing configuration cache.
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
 
-> Task :app:compileReleaseKotlin
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/MeshServer.kt:81:9 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/MeshServer.kt:167:13 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:122:20 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:123:23 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:128:9 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/mesh/NsdDiscovery.kt:153:21 Unused return value of 'runCatching'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt:202:70 Elvis operator (?:) always returns the left operand of non-nullable type 'String'.
-w: file:///home/kushal/src/kotlin/mesh-notes/app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt:324:32 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
 
 > Task :app:lintReportDebug
 Wrote HTML report to file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/lint-results-debug.html
 Wrote SARIF report to file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/lint-results-debug.sarif
 
-[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
+BUILD SUCCESSFUL in 1s
+108 actionable tasks: 45 executed, 61 from cache, 2 up-to-date
+Configuration cache entry reused.
 
-BUILD SUCCESSFUL in 1m 32s
-108 actionable tasks: 80 executed, 28 from cache
-Configuration cache entry stored.
-
-real    1m32.649s
-user    0m1.430s
-sys     0m0.150s
-Calculating task graph as no cached configuration is available for tasks: buildDependents
+real    0m1.277s
+user    0m0.941s
+sys     0m0.122s
+Reusing configuration cache.
 
 [Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
 
@@ -347,14 +85,14 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1s
+BUILD SUCCESSFUL in 504ms
 109 actionable tasks: 3 executed, 106 up-to-date
-Configuration cache entry stored.
+Configuration cache entry reused.
 
-real    0m1.896s
-user    0m0.999s
-sys     0m0.156s
-Calculating task graph as no cached configuration is available for tasks: buildNeeded
+real    0m0.556s
+user	0m0.838s
+sys	0m0.101s
+Reusing configuration cache.
 
 [Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
 
@@ -364,22 +102,22 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 1s
+BUILD SUCCESSFUL in 501ms
 109 actionable tasks: 3 executed, 106 up-to-date
-Configuration cache entry stored.
+Configuration cache entry reused.
 
-real    0m1.237s
-user    0m0.961s
-sys     0m0.130s
-Calculating task graph as no cached configuration is available for tasks: check
+real    0m0.565s
+user    0m0.894s
+sys	0m0.105s
+Reusing configuration cache.
 
-BUILD SUCCESSFUL in 921ms
+BUILD SUCCESSFUL in 481ms
 43 actionable tasks: 1 executed, 42 up-to-date
-Configuration cache entry stored.
+Configuration cache entry reused.
 
-real    0m0.979s
-user    0m0.968s
-sys	0m0.109s
+real    0m0.543s
+user    0m0.854s
+sys     0m0.108s
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/nvme0n1p3  952G  621G  328G  66% /
 devtmpfs        4.0M     0  4.0M   0% /dev
@@ -395,138 +133,7 @@ tmpfs           7.5G  194M  7.3G   3% /tmp
 tmpfs           1.0M     0  1.0M   0% /run/stratisd/ns_mounts
 tmpfs           1.5G   42M  1.5G   3% /run/user/1000
                total        used        free      shared  buff/cache   available
-Mem:            14Gi        11Gi       248Mi       246Mi       3.8Gi       3.5Gi
-Swap:          8.0Gi       1.4Gi       6.6Gi
-231M	.
-kushal@fedora:~/src/kotlin/mesh-notes$ 
-
-kushal@fedora:~/src/dotnet/myblazorplayground$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
-Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 732393 bytes, ~183098 tokens
-  git-tracked files in tree: 155
-  exported text files: 128, content files (tree only): 0, path only: 1
-  largest exported:
-       47278  app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt
-       34503  LICENSE
-       24301  app/src/main/java/com/github/kusl/meshnotes/ui/settings/SettingsScreen.kt
-       22225  app/src/main/java/com/github/kusl/meshnotes/ui/detail/NoteDetailScreen.kt
-       22060  app/src/main/java/com/github/kusl/meshnotes/core/Records.kt
-       20967  app/src/main/java/com/github/kusl/meshnotes/ui/compose/NewNoteScreen.kt
-       16157  app/src/main/java/com/github/kusl/meshnotes/ui/feed/FeedScreen.kt
-       14781  app/src/main/java/com/github/kusl/meshnotes/ui/mesh/MeshScreen.kt
-       14556  app/src/test/java/com/github/kusl/meshnotes/core/LinkPreviewRecordsTest.kt
-       14190  app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt
-
-real	0m0.667s
-user	0m0.287s
-sys	0m0.401s
-origin
-
-real	0m0.003s
-user	0m0.002s
-sys	0m0.001s
-* remote origin
-  Fetch URL: git@github.com:kusl/mesh-notes.git
-  Push  URL: git@github.com:kusl/mesh-notes.git
-  HEAD branch: main
-  Remote branches:
-    dependabot/gradle/gradle-53e625b5e3 tracked
-    dependabot/gradle/gradle-ecc56b089d tracked
-    main                                tracked
-  Local branch configured for 'git pull':
-    main merges with remote main
-  Local ref configured for 'git push':
-    main pushes to main (fast-forwardable)
-
-real	0m0.683s
-user	0m0.008s
-sys	0m0.006s
-Reusing configuration cache.
-
-BUILD SUCCESSFUL in 613ms
-1 actionable task: 1 executed
-Configuration cache entry reused.
-
-real    0m0.674s
-user	0m0.821s
-sys	0m0.083s
-Reusing configuration cache.
-
-> Task :app:stripDebugDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
-
-> Task :app:stripReleaseDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libdatastore_shared_counter.so. Run with --info option to learn more.
-
-> Task :app:lintReportDebug
-Wrote HTML report to file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/lint-results-debug.html
-Wrote SARIF report to file:///home/kushal/src/kotlin/mesh-notes/app/build/reports/lint-results-debug.sarif
-
-BUILD SUCCESSFUL in 1s
-108 actionable tasks: 45 executed, 61 from cache, 2 up-to-date
-Configuration cache entry reused.
-
-real    0m1.505s
-user    0m0.950s
-sys     0m0.113s
-Reusing configuration cache.
-
-[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD SUCCESSFUL in 570ms
-109 actionable tasks: 3 executed, 106 up-to-date
-Configuration cache entry reused.
-
-real    0m0.629s
-user	0m0.933s
-sys	0m0.106s
-Reusing configuration cache.
-
-[Incubating] Problems report is available at: file:///home/kushal/src/kotlin/mesh-notes/build/reports/problems/problems-report.html
-
-Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
-
-You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
-
-For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
-
-BUILD SUCCESSFUL in 599ms
-109 actionable tasks: 3 executed, 106 up-to-date
-Configuration cache entry reused.
-
-real    0m0.650s
-user    0m0.972s
-sys     0m0.097s
-Reusing configuration cache.
-
-BUILD SUCCESSFUL in 553ms
-43 actionable tasks: 1 executed, 42 up-to-date
-Configuration cache entry reused.
-
-real    0m0.615s
-user    0m0.933s
-sys	0m0.137s
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/nvme0n1p3  952G  621G  328G  66% /
-devtmpfs        4.0M     0  4.0M   0% /dev
-tmpfs           7.5G   24M  7.5G   1% /dev/shm
-efivarfs        148K  102K   42K  72% /sys/firmware/efi/efivars
-tmpfs           3.0G  2.8M  3.0G   1% /run
-none            1.0M     0  1.0M   0% /run/credentials/systemd-journald.service
-none            1.0M     0  1.0M   0% /run/credentials/systemd-resolved.service
-tmpfs           7.5G  194M  7.3G   3% /tmp
-/dev/nvme0n1p3  952G  621G  328G  66% /home
-/dev/nvme0n1p2  2.0G  667M  1.2G  37% /boot
-/dev/nvme0n1p1  599M   21M  579M   4% /boot/efi
-tmpfs           1.0M     0  1.0M   0% /run/stratisd/ns_mounts
-tmpfs           1.5G   42M  1.5G   3% /run/user/1000
-               total        used        free      shared  buff/cache   available
-Mem:            14Gi        11Gi       606Mi        63Mi       3.3Gi       3.5Gi
-Swap:          8.0Gi       1.7Gi       6.3Gi
+Mem:            14Gi        11Gi       295Mi        59Mi       3.6Gi       3.5Gi
+Swap:          8.0Gi       1.8Gi       6.2Gi
 229M	.
-kushal@fedora:~/src/kotlin/mesh-notes$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
+kushal@fedora:~/src/kotlin/mesh-notes$ 
