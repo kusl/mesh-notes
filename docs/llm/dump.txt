@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-21T02:08:31Z
+# mesh-notes export 2026-12-21T02:19:48Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -4472,6 +4472,16 @@ object Records {
 
     fun signingPreimage(payload: ByteArray): ByteArray = CONTEXT + payload
 
+    /**
+     * [text] cut to at most [max] UTF-16 units without splitting a surrogate pair. A lone high
+     * surrogate would be encoded as U+FFFD, so the signed text would differ from what was typed.
+     */
+    fun clampText(text: String, max: Int = MAX_TEXT_LENGTH): String {
+        if (text.length <= max) return text
+        val end = if (max > 0 && Character.isHighSurrogate(text[max - 1])) max - 1 else max
+        return text.substring(0, end)
+    }
+
     fun notePayload(author: AuthorKey, id: Uuid7, body: NoteBody): ByteArray {
         require(body.text.length <= MAX_TEXT_LENGTH) { "A note holds at most $MAX_TEXT_LENGTH characters" }
         return Cbor.encode(
@@ -4726,13 +4736,13 @@ object SharedText {
             t.contains(s) -> t
             else -> "$s\n$t"
         }
-        return joined.takeIf { it.isNotEmpty() }?.take(Records.MAX_TEXT_LENGTH)
+        return joined.takeIf { it.isNotEmpty() }?.let(Records::clampText)
     }
 
     /** Adds [shared] to what is already in the composer, on a new line, so nothing typed is lost. */
     fun append(current: String, shared: String): String {
         val joined = if (current.isBlank()) shared else current.trimEnd() + "\n" + shared
-        return joined.take(Records.MAX_TEXT_LENGTH)
+        return Records.clampText(joined)
     }
 }
 
@@ -9352,7 +9362,7 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setText(text: String) {
-        _state.update { it.copy(text = text.take(Records.MAX_TEXT_LENGTH)) }
+        _state.update { it.copy(text = Records.clampText(text)) }
         drafts.onText(_state.value.text)
     }
 
@@ -9411,6 +9421,8 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                     // ready drafts are signed now, the rest wait in the queue for the network.
                     val snapshot = drafts.state.value
                     drafts.reset()
+                    // The composer stays editable while signing: keep anything typed since Post was tapped.
+                    val typedSince = _state.value.text.takeIf { it != s.text }
                     if (container.settings.state.value.linkPreviews) {
                         container.scope.launch {
                             container.linkPreviews.afterPost(result.note.key, body.text, snapshot.drafts, snapshot.dismissed)
@@ -9418,7 +9430,7 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                     }
                     _state.update {
                         it.copy(
-                            text = "",
+                            text = typedSince ?: "",
                             posting = false,
                             posted = it.posted + 1,
                             lastPostSummary = buildString {
@@ -9428,6 +9440,7 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                             },
                         )
                     }
+                    typedSince?.let(drafts::onText)
                 }
                 is PostResult.Failed -> {
                     container.feedback.error()
@@ -9508,6 +9521,34 @@ fun NewNoteContent(
                     shape = RoundedCornerShape(18.dp),
                     supportingText = { Text("${state.text.length} / ${Records.MAX_TEXT_LENGTH}") },
                 )
+                // The post button sits right under the composer: link previews and the readiness chips
+                // grow as they load and would otherwise push it below the fold.
+                if (!state.identityReady) {
+                    Text(
+                        "Your identity key isn't available, so notes can't be signed. Restore it in Settings.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.posting) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
+                    Button(onClick = onPost, enabled = !state.posting && state.text.isNotBlank()) {
+                        Text(if (state.posting) "Signing…" else "Sign and post")
+                    }
+                }
+                state.lastPostSummary?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 DraftPreviews(state.previews, state.linkPreviewsOn, onDismissPreview, Modifier.padding(horizontal = 16.dp))
                 Text(
                     "THIS NOTE WILL CARRY",
@@ -9523,33 +9564,11 @@ fun NewNoteContent(
                 }
                 TextButton(onClick = onRefresh, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Refresh readings") }
                 Text(
-                    "Everything above goes into the signed note and is shared openly when sharing is on. Missing readings are recorded with the reason.",
+                    "The link previews and readings shown here are signed with your key and shared openly when sharing is on. Missing readings are recorded with the reason.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
-                if (!state.identityReady) {
-                    Text(
-                        "Your identity key isn't available, so notes can't be signed. Restore it in Settings.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    if (state.posting) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
-                    Button(onClick = onPost, enabled = !state.posting && state.text.isNotBlank()) {
-                        Text(if (state.posting) "Signing…" else "Sign and post")
-                    }
-                }
-                state.lastPostSummary?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
             }
         }
         if (state.posted > 0) Celebration(state.posted, reduceMotion)
@@ -10263,13 +10282,20 @@ class FeedViewModel(private val store: NoteStore, private val me: () -> AuthorKe
 
     fun loadMore() {
         val s = _state.value
-        if (s.loading || s.end || s.items.isEmpty()) return
+        // A refresh still running will replace the list; paging after its old last item would leave a gap.
+        if (s.loading || s.end || s.items.isEmpty() || loadJob?.isActive == true) return
         _state.update { it.copy(loading = true) }
         loadJob = viewModelScope.launch {
             val page = store.feedPage(query(s), s.items.last().cursor, NoteStore.PAGE)
             log.d { "Loaded ${page.size} more notes after ${s.items.size}" }
             _state.update {
-                if (it.filter == s.filter && it.search == s.search) it.copy(items = it.items + page, loading = false, end = page.size < NoteStore.PAGE) else it
+                when {
+                    it.filter != s.filter || it.search != s.search -> it
+                    // The list was refreshed meanwhile: this page may not follow on from it.
+                    it.items.lastOrNull()?.cursor != s.items.last().cursor -> it.copy(loading = false)
+                    // Distinct keys: LazyColumn throws on a repeated key.
+                    else -> it.copy(items = (it.items + page).distinctBy { item -> item.note.key }, loading = false, end = page.size < NoteStore.PAGE)
+                }
             }
         }
     }
@@ -10318,7 +10344,7 @@ fun FeedContent(
     listState: LazyListState = rememberLazyListState(),
 ) {
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(listState, state.items.size) {
+    LaunchedEffect(listState, state.items) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
             .collect { last -> if (last >= state.items.size - 10) onLoadMore() }
@@ -13453,6 +13479,15 @@ class SharedTextTest {
     }
 
     @Test
+    fun cuttingTextNeverSplitsAnEmoji() {
+        val text = "x".repeat(Records.MAX_TEXT_LENGTH - 1) + "\uD83D\uDE00" // one emoji straddling the limit
+        val cut = Records.clampText(text)
+        assertEquals(Records.MAX_TEXT_LENGTH - 1, cut.length)
+        assertEquals(cut, SharedText.draft(null, text))
+        assertEquals("ab", Records.clampText("ab", 5))
+    }
+
+    @Test
     fun sharedTextGoesAfterWhatWasTyped() {
         assertEquals("https://a", SharedText.append("  ", "https://a"))
         assertEquals("my thoughts\nhttps://a", SharedText.append("my thoughts\n\n", "https://a"))
@@ -15167,6 +15202,16 @@ class ScreensTest {
         state.value = state.value.copy(text = "Hello mesh")
         compose.onNodeWithText("Sign and post").performScrollTo().assertIsEnabled().performClick()
         assertEquals(1, posts)
+    }
+
+    @Test
+    fun `sign and post sits above the readings so previews cannot push it off screen`() {
+        compose.setContent {
+            MeshNotesTheme { NewNoteContent(ComposeState(text = "https://www.google.com"), false, {}, {}, {}, {}, {}) }
+        }
+        val button = compose.onNodeWithText("Sign and post").fetchSemanticsNode().boundsInRoot
+        val carry = compose.onNodeWithText("THIS NOTE WILL CARRY").fetchSemanticsNode().boundsInRoot
+        assertTrue(button.bottom <= carry.top)
     }
 
     @Test
