@@ -245,6 +245,16 @@ object Records {
 
     fun signingPreimage(payload: ByteArray): ByteArray = CONTEXT + payload
 
+    /**
+     * [text] cut to at most [max] UTF-16 units without splitting a surrogate pair. A lone high
+     * surrogate would be encoded as U+FFFD, so the signed text would differ from what was typed.
+     */
+    fun clampText(text: String, max: Int = MAX_TEXT_LENGTH): String {
+        if (text.length <= max) return text
+        val end = if (max > 0 && Character.isHighSurrogate(text[max - 1])) max - 1 else max
+        return text.substring(0, end)
+    }
+
     fun notePayload(author: AuthorKey, id: Uuid7, body: NoteBody): ByteArray {
         require(body.text.length <= MAX_TEXT_LENGTH) { "A note holds at most $MAX_TEXT_LENGTH characters" }
         return Cbor.encode(

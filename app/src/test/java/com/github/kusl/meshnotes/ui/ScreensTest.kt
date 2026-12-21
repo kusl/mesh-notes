@@ -136,6 +136,16 @@ class ScreensTest {
     }
 
     @Test
+    fun `sign and post sits above the readings so previews cannot push it off screen`() {
+        compose.setContent {
+            MeshNotesTheme { NewNoteContent(ComposeState(text = "https://www.google.com"), false, {}, {}, {}, {}, {}) }
+        }
+        val button = compose.onNodeWithText("Sign and post").fetchSemanticsNode().boundsInRoot
+        val carry = compose.onNodeWithText("THIS NOTE WILL CARRY").fetchSemanticsNode().boundsInRoot
+        assertTrue(button.bottom <= carry.top)
+    }
+
+    @Test
     fun `a failed post says why`() {
         compose.setContent {
             MeshNotesTheme {

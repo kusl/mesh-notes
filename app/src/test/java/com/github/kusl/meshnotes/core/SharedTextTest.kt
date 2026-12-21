@@ -38,6 +38,15 @@ class SharedTextTest {
     }
 
     @Test
+    fun cuttingTextNeverSplitsAnEmoji() {
+        val text = "x".repeat(Records.MAX_TEXT_LENGTH - 1) + "\uD83D\uDE00" // one emoji straddling the limit
+        val cut = Records.clampText(text)
+        assertEquals(Records.MAX_TEXT_LENGTH - 1, cut.length)
+        assertEquals(cut, SharedText.draft(null, text))
+        assertEquals("ab", Records.clampText("ab", 5))
+    }
+
+    @Test
     fun sharedTextGoesAfterWhatWasTyped() {
         assertEquals("https://a", SharedText.append("  ", "https://a"))
         assertEquals("my thoughts\nhttps://a", SharedText.append("my thoughts\n\n", "https://a"))

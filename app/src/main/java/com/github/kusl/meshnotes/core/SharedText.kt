@@ -16,12 +16,12 @@ object SharedText {
             t.contains(s) -> t
             else -> "$s\n$t"
         }
-        return joined.takeIf { it.isNotEmpty() }?.take(Records.MAX_TEXT_LENGTH)
+        return joined.takeIf { it.isNotEmpty() }?.let(Records::clampText)
     }
 
     /** Adds [shared] to what is already in the composer, on a new line, so nothing typed is lost. */
     fun append(current: String, shared: String): String {
         val joined = if (current.isBlank()) shared else current.trimEnd() + "\n" + shared
-        return joined.take(Records.MAX_TEXT_LENGTH)
+        return Records.clampText(joined)
     }
 }

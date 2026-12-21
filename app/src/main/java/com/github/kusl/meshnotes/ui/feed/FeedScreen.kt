@@ -148,13 +148,20 @@ class FeedViewModel(private val store: NoteStore, private val me: () -> AuthorKe
 
     fun loadMore() {
         val s = _state.value
-        if (s.loading || s.end || s.items.isEmpty()) return
+        // A refresh still running will replace the list; paging after its old last item would leave a gap.
+        if (s.loading || s.end || s.items.isEmpty() || loadJob?.isActive == true) return
         _state.update { it.copy(loading = true) }
         loadJob = viewModelScope.launch {
             val page = store.feedPage(query(s), s.items.last().cursor, NoteStore.PAGE)
             log.d { "Loaded ${page.size} more notes after ${s.items.size}" }
             _state.update {
-                if (it.filter == s.filter && it.search == s.search) it.copy(items = it.items + page, loading = false, end = page.size < NoteStore.PAGE) else it
+                when {
+                    it.filter != s.filter || it.search != s.search -> it
+                    // The list was refreshed meanwhile: this page may not follow on from it.
+                    it.items.lastOrNull()?.cursor != s.items.last().cursor -> it.copy(loading = false)
+                    // Distinct keys: LazyColumn throws on a repeated key.
+                    else -> it.copy(items = (it.items + page).distinctBy { item -> item.note.key }, loading = false, end = page.size < NoteStore.PAGE)
+                }
             }
         }
     }
@@ -203,7 +210,7 @@ fun FeedContent(
     listState: LazyListState = rememberLazyListState(),
 ) {
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(listState, state.items.size) {
+    LaunchedEffect(listState, state.items) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
             .collect { last -> if (last >= state.items.size - 10) onLoadMore() }

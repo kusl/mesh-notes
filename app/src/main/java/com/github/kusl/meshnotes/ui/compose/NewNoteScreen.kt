@@ -134,7 +134,7 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setText(text: String) {
-        _state.update { it.copy(text = text.take(Records.MAX_TEXT_LENGTH)) }
+        _state.update { it.copy(text = Records.clampText(text)) }
         drafts.onText(_state.value.text)
     }
 
@@ -193,6 +193,8 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                     // ready drafts are signed now, the rest wait in the queue for the network.
                     val snapshot = drafts.state.value
                     drafts.reset()
+                    // The composer stays editable while signing: keep anything typed since Post was tapped.
+                    val typedSince = _state.value.text.takeIf { it != s.text }
                     if (container.settings.state.value.linkPreviews) {
                         container.scope.launch {
                             container.linkPreviews.afterPost(result.note.key, body.text, snapshot.drafts, snapshot.dismissed)
@@ -200,7 +202,7 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                     }
                     _state.update {
                         it.copy(
-                            text = "",
+                            text = typedSince ?: "",
                             posting = false,
                             posted = it.posted + 1,
                             lastPostSummary = buildString {
@@ -210,6 +212,7 @@ class ComposeViewModel(private val container: AppContainer) : ViewModel() {
                             },
                         )
                     }
+                    typedSince?.let(drafts::onText)
                 }
                 is PostResult.Failed -> {
                     container.feedback.error()
@@ -290,6 +293,34 @@ fun NewNoteContent(
                     shape = RoundedCornerShape(18.dp),
                     supportingText = { Text("${state.text.length} / ${Records.MAX_TEXT_LENGTH}") },
                 )
+                // The post button sits right under the composer: link previews and the readiness chips
+                // grow as they load and would otherwise push it below the fold.
+                if (!state.identityReady) {
+                    Text(
+                        "Your identity key isn't available, so notes can't be signed. Restore it in Settings.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.posting) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
+                    Button(onClick = onPost, enabled = !state.posting && state.text.isNotBlank()) {
+                        Text(if (state.posting) "Signing…" else "Sign and post")
+                    }
+                }
+                state.lastPostSummary?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 DraftPreviews(state.previews, state.linkPreviewsOn, onDismissPreview, Modifier.padding(horizontal = 16.dp))
                 Text(
                     "THIS NOTE WILL CARRY",
@@ -305,33 +336,11 @@ fun NewNoteContent(
                 }
                 TextButton(onClick = onRefresh, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Refresh readings") }
                 Text(
-                    "Everything above goes into the signed note and is shared openly when sharing is on. Missing readings are recorded with the reason.",
+                    "The link previews and readings shown here are signed with your key and shared openly when sharing is on. Missing readings are recorded with the reason.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
-                if (!state.identityReady) {
-                    Text(
-                        "Your identity key isn't available, so notes can't be signed. Restore it in Settings.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    if (state.posting) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 8.dp))
-                    Button(onClick = onPost, enabled = !state.posting && state.text.isNotBlank()) {
-                        Text(if (state.posting) "Signing…" else "Sign and post")
-                    }
-                }
-                state.lastPostSummary?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
             }
         }
         if (state.posted > 0) Celebration(state.posted, reduceMotion)

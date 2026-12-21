@@ -136,4 +136,9 @@ tmpfs           1.5G   42M  1.5G   3% /run/user/1000
 Mem:            14Gi        11Gi       295Mi        59Mi       3.6Gi       3.5Gi
 Swap:          8.0Gi       1.8Gi       6.2Gi
 229M	.
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-post-button-first.patch
+
+real	0m0.013s
+user	0m0.001s
+sys	0m0.003s
 kushal@fedora:~/src/kotlin/mesh-notes$ 
