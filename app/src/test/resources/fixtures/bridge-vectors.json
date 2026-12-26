@@ -1,0 +1,49 @@
+{
+  "description": "Test vectors for bridge clients. An id is the SHA-256 of the raw bytes in lowercase hex; data is standard base64 with padding.",
+  "records": [
+    {
+      "name": "two ASCII letters",
+      "hex": "6869",
+      "data": "aGk=",
+      "id": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+    },
+    {
+      "name": "one zero byte",
+      "hex": "00",
+      "data": "AA==",
+      "id": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "bytes that are not UTF-8, and base64 with + and /",
+      "hex": "fbeffffe",
+      "data": "++///g==",
+      "id": "126629276c574cf904bc5c4207c7481c093151ba09f3338529d2b1f4ced62b5e"
+    },
+    {
+      "name": "UTF-8 text",
+      "hex": "6e61c3af766520e29883",
+      "data": "bmHDr3ZlIOKYgw==",
+      "id": "090b6d95f29a5638955bac4d0cd4ba18e8733d26d0889afcc3d58c357847088e"
+    }
+  ],
+  "invalidData": [
+    {
+      "name": "missing padding",
+      "data": "aGk"
+    },
+    {
+      "name": "base64url alphabet",
+      "data": "--__"
+    },
+    {
+      "name": "not base64",
+      "data": "hello!"
+    }
+  ],
+  "invalidIds": [
+    "",
+    "8F434346648F6B96DF89DDA901C5176B10A6D83961DD3C1AC88B59B2DC327AA4",
+    "8f43",
+    "zz434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+  ]
+}

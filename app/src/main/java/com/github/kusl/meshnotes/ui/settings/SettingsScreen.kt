@@ -426,7 +426,7 @@ private fun LogCard(container: AppContainer) {
     }
     SectionCard(title = "Recent log") {
         Text(
-            "Mesh Notes logs generously (it isn't a privacy-focused app): the last few hundred lines stay in memory for bug reports. Nothing is sent anywhere.",
+            "Mesh Notes logs generously (it isn't a privacy-focused app): the last two thousand lines stay in memory for bug reports. Nothing is sent anywhere.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -468,7 +468,7 @@ private fun AboutCard() {
         Text("Mesh Notes ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.titleSmall)
         Text(
             "Notes that capture where, when and in what conditions they were written, signed with Ed25519 and passed phone to phone. " +
-                "No accounts, no servers, no Google Play Services.",
+                "No accounts, no Google Play Services, and no server unless you turn on the internet bridge.",
             style = MaterialTheme.typography.bodySmall,
         )
         HorizontalDivider(Modifier.padding(vertical = 4.dp))

@@ -37,6 +37,15 @@ object Format {
         }
     }
 
+    fun until(millis: Long, now: Long = System.currentTimeMillis()): String {
+        val s = (millis - now) / 1000
+        return when {
+            s < 45 -> "in a moment"
+            s < 3_600 -> "in ${(s + 30) / 60} min"
+            else -> "in ${(s + 1_800) / 3_600} h"
+        }
+    }
+
     fun number(value: Double, decimals: Int = 2): String = String.format(Locale.getDefault(), "%.${decimals}f", value)
 
     fun coordinates(latitude: Double, longitude: Double): String = String.format(Locale.ROOT, "%.5f, %.5f", latitude, longitude)

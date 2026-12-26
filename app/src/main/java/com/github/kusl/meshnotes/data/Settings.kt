@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -22,8 +23,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * Every property has a default, so files written by older versions keep loading. Sound, haptics
- * and the Open-Meteo lookup are on until turned off; sharing stays off until the user accepts
- * the warning about what is relayed.
+ * and the Open-Meteo lookup are on until turned off; sharing nearby and the internet bridge each
+ * stay off until the user accepts a warning about what is relayed.
  */
 @Serializable
 data class Settings(
@@ -43,7 +44,12 @@ data class Settings(
     val linkPreviews: Boolean = true,
     /** Download preview thumbnails from peers and keep them from imported bundles. */
     val syncPreviewImages: Boolean = true,
-)
+    val bridgeEnabled: Boolean = false,
+    val bridgeConsent: Boolean = false,
+    val bridgeCustomUrl: String = "",
+) {
+    val bridgeOn: Boolean get() = bridgeEnabled && bridgeConsent
+}
 
 /** Lenient on read so files from older and newer versions of the app keep loading. */
 internal val StoreJson = Json {
@@ -86,6 +92,8 @@ class SettingsRepository(context: Context, private val scope: CoroutineScope) {
 
     /** Starts with defaults for the moment before the file has been read. */
     val state: StateFlow<Settings> = store.data.stateIn(scope, SharingStarted.Eagerly, Settings())
+
+    suspend fun current(): Settings = store.data.first()
 
     fun edit(transform: (Settings) -> Settings) {
         scope.launch {

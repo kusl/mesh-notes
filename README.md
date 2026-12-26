@@ -1,12 +1,13 @@
 # Mesh Notes
 
 Notes that remember where, when and in what conditions they were written, and travel from phone
-to phone without servers. Each note is signed with your own Ed25519 key, can never be edited or
-deleted, and is passed on, byte for byte, by every phone that meets it.
+to phone, nearby without any server and, if you turn it on, anywhere over the internet. Each note is
+signed with your own Ed25519 key, can never be edited or deleted, and is passed on, byte for byte, by
+every phone that meets it.
 
 - Application ID: `com.github.kusl.meshnotes` (debug builds: `com.github.kusl.meshnotes.debug`, "Mesh Notes Debug")
 - Android 8.0 (API 26) and newer; targets Android 17 (API 37)
-- No Google Play Services, no Firebase, no ML Kit, no accounts, no servers
+- No Google Play Services, no Firebase, no ML Kit, no accounts, and no server unless you turn on the internet bridge
 - One signed APK on GitHub Releases on every push to `main`, for [Obtainium](https://github.com/ImranR98/Obtainium)
 - License: [GNU AGPL v3 or later](LICENSE) (`AGPL-3.0-or-later`)
 
@@ -23,9 +24,13 @@ Mesh Notes is built to share. Every note carries:
 - your **public key**, which is your identity.
 
 With sharing on, your notes, and every note your phone has received, are offered openly to any
-phone nearby running Mesh Notes, and through those phones to others. Strangers can keep them and
-pass them on. A note can never be edited or deleted, here or anywhere it has reached. The app asks
-you to accept this before sharing starts for the first time.
+phone nearby running Mesh Notes, and through those phones to others. Strangers can keep them, pass
+them on and publish them on the internet. A note can never be edited or deleted, here or anywhere it
+has reached. The app asks you to accept this before sharing starts for the first time.
+
+With the **internet bridge** on, your notes and the notes you received from others go to a public
+server where anyone can read them. It is a separate switch with its own notice, and it is off until
+you accept that.
 
 The app also logs generously (to logcat and to an in-memory buffer you can view in Settings),
 because it is meant to be inspectable, not discreet.
@@ -79,6 +84,11 @@ verified on arrival; anything that doesn't verify is dropped and logged. Sharing
 app is open. Turn on **Foreground relay** to keep it running in the background, with an ongoing
 notification and a Stop button.
 
+**Internet bridge.** Optional, off by default, and independent of sharing nearby. Turn on **Mesh →
+Sync over the internet** and phones that never meet swap notes through a public server, whenever each
+of them happens to be online. There is nothing to set up: the app finds the default server by itself.
+See [Internet bridge](#internet-bridge).
+
 **Without a network.** A note (with its annotations) can be shown as a QR code. Any scanner app can
 read it and share the text back to Mesh Notes. A note too long for one code (about 2.9 KB) gets a
 warning and a pointer to the file route instead: every note, or all of them, can be shared or saved
@@ -89,6 +99,43 @@ adds records, after checking each signature.
 sounds synthesised by the app itself (no audio files) for posting, finding a peer, syncing and
 errors. Sounds follow the phone's media volume, mute and headphones; the app never touches ringer
 or Do Not Disturb settings. Settings has switches for Sound, Haptics and Reduce motion.
+
+## Internet bridge
+
+The bridge is a mailbox for phones that are never on the same Wi-Fi. A phone leaves its signed records
+on a server and collects what others left. The server is the generic, open source bridge of
+[my blazor playground](https://github.com/kusl/myblazorplayground); it stores bytes and knows nothing
+about notes. Phones trust it with nothing: every signature is checked on arrival, as over Wi-Fi.
+
+**Everything else works the same without it.** Writing, weather, previews, sharing nearby, QR codes and
+files never wait for the bridge. When the server or the network is away, the Mesh screen says so in one
+quiet line and the app tries again later: after 1 minute, 5 minutes, 30 minutes, then every 2 hours, or
+sooner when you tap *Sync now* or the network comes back.
+
+**When it syncs.** When the app opens, when the network returns, a few seconds after you post, every 5
+minutes while the app is on screen, and every 15 minutes while the foreground relay runs. Notes still
+unsent when you leave the app are handed to Android's job scheduler, which sends them once there is a
+network. With sharing nearby on too, a phone carries notes both ways between the Wi-Fi around it and
+the bridge.
+
+**Finding the server.** The default server has no fixed address, so its current one is kept in the
+website field of its GitHub repository. The app reads
+`https://api.github.com/repos/kusl/myblazorplayground` at most once a day, once more when the known
+address stops answering (at most hourly), and when you tap *Find the server again*. It needs no GitHub
+account or token. A new address is used only after it has answered as a bridge, and the old one is kept
+until then.
+
+**Your own server.** *Choose a server* takes any `https://` address that runs the same bridge. GitHub is
+then never asked. The certificate must be one Android trusts. For an address inside your own network,
+Android 17 also wants the *Nearby devices* permission, which *Share nearby* asks for.
+
+**What it costs.** Checking for news is one small request. A new phone downloads the channel once, a
+phone reads back once what it uploaded, and once a month the channel is read again from the start.
+Thumbnails follow *Sync preview images* in Settings. Downloads stop while the phone has less than 64 MB
+free.
+
+**When something is wrong**, *Settings → Recent log* has every request, answer, retry and address change
+under `Bridge`, `BridgeClient`, `BridgeFinder`, `BridgeSync` and `BridgeJob`.
 
 ## Your identity key
 
@@ -112,8 +159,8 @@ a backup or explicitly start a new identity. It never replaces your identity sil
 |---|---|---|
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | The location in each note | Notes say `PERMISSION_DENIED`; weather says `NOT_ASKED` |
 | `ACTIVITY_RECOGNITION` (Android 10+) | The step counter sensor | The step counter says `PERMISSION_DENIED` |
-| `ACCESS_LOCAL_NETWORK` (Android 17+, Nearby devices group) | `NsdManager` discovery and LAN sockets for the mesh | Mesh sharing can't start; QR codes and files still work |
-| `INTERNET` | Open-Meteo weather lookups and the local mesh | – |
+| `ACCESS_LOCAL_NETWORK` (Android 17+, Nearby devices group) | `NsdManager` discovery and LAN sockets for the mesh | Mesh sharing can't start; the internet bridge, QR codes and files still work |
+| `INTERNET` | Open-Meteo weather lookups, link previews, the local mesh and the optional internet bridge | – |
 | `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | Knowing whether the phone is online, and the network type in notes | – |
 | `CHANGE_WIFI_MULTICAST_STATE` | Receiving mDNS announcements; also qualifies the relay service | – |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | The optional foreground relay | – |
@@ -156,7 +203,7 @@ with platform 37.1. Gradle and AGP download everything else.
 ./gradlew assembleRelease     # signed with the debug key unless KEYSTORE_FILE is set
 ```
 
-The stack: Gradle 9.9.3, AGP 9.5.3 with its built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00,
+The stack: Gradle 9.9.4, AGP 9.5.3 with its built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00,
 `compileSdk` 37.1, `targetSdk` 37, `minSdk` 26. No kapt, no KSP, no AGP opt-out flags. R8 shrinks
 code and resources but does not obfuscate, so stack traces stay readable. Dependencies resolve
 from Google's mirror of Maven Central first, because Central rate-limits shared CI IP ranges.
@@ -207,7 +254,8 @@ name is the UTC build time, such as `2026.12.09.1430`. Local builds are version 
 - [docs/architecture.md](docs/architecture.md): how the code is organised, the key protection and
   backup design, the database schema and the relay's lifecycle.
 - [docs/wire-format.md](docs/wire-format.md): the exact signed CBOR records, the signing preimage, the
-  bundle format and the mesh HTTP endpoints, for anyone writing a compatible client.
+  bundle format, the mesh HTTP endpoints and what goes over the internet bridge, for anyone writing a
+  compatible client.
 
 ## Credits
 

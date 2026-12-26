@@ -1,7 +1,7 @@
 # Mesh Notes wire format, version 1
 
 Everything another client needs to read, verify, write and relay Mesh Notes records, and to sync
-with a phone over the local network. The reference implementation is `app/src/main/java/.../core/`
+with a phone over the local network or through the internet bridge. The reference implementation is `app/src/main/java/.../core/`
 (pure Kotlin); the examples below are checked by its unit tests.
 
 ## 1. Deterministic CBOR
@@ -334,3 +334,28 @@ ciphertext = AES-256-GCM(key, IV, plaintext = Ed25519 seed (32 bytes), AAD = pub
 ```
 
 On import the seed's derived public key must equal field 5.
+
+## 7. Internet bridge
+
+Phones that never share a network exchange records through an *opaque record bridge*: a public HTTPS
+relay that stores bytes and is not specific to Mesh Notes. Its endpoints, limits and sync rules are in the
+server's own guide, `/bridge/client.md` on any bridge
+([source](https://github.com/kusl/myblazorplayground/blob/main/src/MyBlazorPlayground.Web/wwwroot/bridge/client.md)).
+This section only says what Mesh Notes puts there.
+
+| Channel | One record is | At most |
+|---|---|---|
+| `mesh-notes/records` | the canonical CBOR of one envelope (§3), of any record type | 128 KiB |
+| `mesh-notes/previews` | the bytes of one WebP thumbnail | 256 KiB |
+
+A record's bridge id is the SHA-256 of those bytes in lowercase hex. An envelope has exactly one canonical
+encoding, so every phone computes the same id for it. A thumbnail's id is the `imageSha256` its preview
+already carries, so it is fetched directly:
+`GET /bridge/v1/mesh-notes/previews/records/{imageSha256}`.
+
+A reader checks the id, parses the envelope, and verifies it as in §3. An envelope with extra keys is
+accepted for what it signs and passed on in canonical form. Every valid record held may be offered,
+including other authors' and unknown types.
+
+Example: the envelope of the note in §3 is 162 bytes, `a3 00 01 01 5859 ab00…0001 02 5840 67b4…fa07`, with id
+`8f6ff732e861f12cdbccdfa526faf5f6a84fbe13b6303b70a77e062663958123`.

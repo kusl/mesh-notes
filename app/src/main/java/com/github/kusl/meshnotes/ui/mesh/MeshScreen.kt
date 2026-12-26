@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 const val SHARING_WARNING =
     "Every note you write carries your GPS location, the time, and readings from your phone's sensors, battery and network. " +
         "With sharing on, your notes and everyone else's are passed openly to and through the phones of strangers nearby, " +
-        "who can keep and pass them on. Notes can never be edited or deleted, here or anywhere they have reached."
+        "who can keep them, pass them on and publish them on the internet. Notes can never be edited or deleted, here or anywhere they have reached."
 
 @Composable
 fun MeshRoute(container: AppContainer) {
@@ -72,6 +72,7 @@ fun MeshRoute(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val mesh by container.mesh.state.collectAsStateWithLifecycle()
+    val bridge by container.bridge.state.collectAsStateWithLifecycle()
     val changes by container.store.changes.collectAsStateWithLifecycle()
     var counts by remember { mutableStateOf<StoreCounts?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -152,6 +153,7 @@ fun MeshRoute(container: AppContainer) {
                 else -> container.sharing.importText(text, "the clipboard")
             }
         },
+        bridge = { BridgeRoute(settings, container.bridge, bridge) { change -> container.settings.edit(change) } },
     )
     if (askConsent) {
         ConsentDialog(
@@ -179,9 +181,10 @@ fun MeshContent(
     onSaveAll: () -> Unit,
     onOpenFile: () -> Unit,
     onPaste: () -> Unit,
+    bridge: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        ScreenTitle("Mesh", "Phones on the same Wi-Fi or hotspot swap notes automatically")
+        ScreenTitle("Mesh", "Swap notes nearby, and over the internet if you want")
         Column(Modifier.widthIn(max = 760.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionCard(title = "Sharing") {
                 SwitchRow(
@@ -211,12 +214,14 @@ fun MeshContent(
                 mesh.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
 
+            bridge()
+
             SectionCard(title = "Counters") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Counter("Notes here", counts?.notes)
                     Counter("Weather annotations", counts?.annotations)
-                    Counter("Received", mesh.received.toLong())
-                    Counter("Sent", mesh.sent.toLong())
+                    Counter("Received nearby", mesh.received.toLong())
+                    Counter("Sent nearby", mesh.sent.toLong())
                     Counter("Rejected", mesh.rejected.toLong())
                     Counter("Syncs", mesh.syncs.toLong())
                 }

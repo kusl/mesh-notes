@@ -5,6 +5,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.StrictMode
 import android.util.Log
+import com.github.kusl.meshnotes.bridge.BridgeController
+import com.github.kusl.meshnotes.bridge.BridgeFinder
+import com.github.kusl.meshnotes.bridge.BridgeJobService
+import com.github.kusl.meshnotes.bridge.BridgeSync
+import com.github.kusl.meshnotes.bridge.HttpsBridgeTransport
 import com.github.kusl.meshnotes.capture.SnapshotCapturer
 import com.github.kusl.meshnotes.core.LogLevel
 import com.github.kusl.meshnotes.core.LogSink
@@ -17,6 +22,7 @@ import com.github.kusl.meshnotes.core.RecentLogs
 import com.github.kusl.meshnotes.core.SystemDns
 import com.github.kusl.meshnotes.core.Uuid7Generator
 import com.github.kusl.meshnotes.data.BlobStore
+import com.github.kusl.meshnotes.data.BridgeLedger
 import com.github.kusl.meshnotes.data.NoteStore
 import com.github.kusl.meshnotes.data.RecordIngest
 import com.github.kusl.meshnotes.data.SettingsRepository
@@ -130,6 +136,29 @@ class AppContainer(
         scope = scope,
     )
 
+    private val bridgeLedger = BridgeLedger(store)
+    private val bridgeFinder = BridgeFinder(bridgeLedger, guarded = HttpsBridgeTransport(PublicAddressPolicy), direct = HttpsBridgeTransport(policy = null))
+    private val bridgeSync = BridgeSync(
+        store = store,
+        ledger = bridgeLedger,
+        ingest = ingest,
+        blobs = blobs,
+        syncImages = { settings.state.value.syncPreviewImages },
+        me = { (identity.state.value as? IdentityState.Ready)?.publicKey },
+        freeBytes = { app.filesDir.usableSpace },
+    )
+
+    val bridge = BridgeController(
+        ledger = bridgeLedger,
+        settings = settings.state,
+        changes = store.changes,
+        open = bridgeFinder::open,
+        sync = { server -> bridgeSync.run(server.client, server.info) },
+        isOnline = capturer::isOnline,
+        scheduleJob = { BridgeJobService.schedule(app) },
+        scope = scope,
+    )
+
     private val _visible = MutableStateFlow(false)
 
     /** Whether the app is on screen. */
@@ -138,10 +167,16 @@ class AppContainer(
     fun setVisible(isVisible: Boolean) {
         _visible.value = isVisible
         mesh.setVisible(isVisible)
+        bridge.setVisible(isVisible)
         if (isVisible) {
             weatherQueue.trigger()
             previewQueue.trigger()
         }
+    }
+
+    fun setRelayRunning(running: Boolean) {
+        mesh.setServiceRunning(running)
+        bridge.setRelaying(running)
     }
 
     init {
@@ -152,6 +187,7 @@ class AppContainer(
         weatherQueue.start()
         previewQueue.start()
         mesh.start()
+        bridge.start()
         watchNetwork()
 
         // The relay service runs while sharing and the relay are on; it may only be started while the app is visible.
@@ -172,9 +208,10 @@ class AppContainer(
                 }
             }
         }
+        scope.launch { bridge.synced.collect { if (visible.value) feedback.synced() } }
     }
 
-    /** Late weather lookups and queued link previews wait for the network; this nudges them when it comes back. */
+    /** Late weather lookups, queued link previews and the bridge wait for the network; this nudges them when it comes back. */
     private fun watchNetwork() {
         try {
             app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
@@ -183,6 +220,7 @@ class AppContainer(
                         log.d { "Network available" }
                         weatherQueue.trigger()
                         previewQueue.trigger()
+                        bridge.networkReturned()
                     }
                 },
             )
@@ -199,7 +237,7 @@ class MeshNotesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val recent = RecentLogs()
+        val recent = RecentLogs(capacity = 2_000)
         Logs.minLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.INFO
         Logs.install(LogcatSink)
         Logs.install(recent)

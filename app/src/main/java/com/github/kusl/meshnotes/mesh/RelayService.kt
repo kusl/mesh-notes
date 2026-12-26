@@ -56,7 +56,7 @@ class RelayService : Service() {
             stopSelf()
             return
         }
-        container.mesh.setServiceRunning(true)
+        container.setRelayRunning(true)
         log.i { "Foreground relay on" }
         scope.launch {
             container.mesh.state.map { Triple(it.running, it.peers.size, it.received + it.sent) }.distinctUntilChanged().collect {
@@ -75,7 +75,7 @@ class RelayService : Service() {
     }
 
     override fun onDestroy() {
-        container.mesh.setServiceRunning(false)
+        container.setRelayRunning(false)
         scope.cancel()
         log.i { "Foreground relay off" }
         super.onDestroy()

@@ -22,16 +22,19 @@ com.github.kusl.meshnotes
 │   ├── RecordBundle.kt    .meshnotes bundles, QR text and its size limit
 │   ├── SyncProtocol.kt    manifests, batches, endpoints
 │   ├── MiniHttp.kt        the small HTTP/1.1 reader and writer the mesh uses
+│   ├── Bridge.kt          the bridge's JSON models, record ids, address rules, waits, GitHub's `homepage`
+│   ├── BridgeClient.kt    one method per bridge endpoint over an injectable BridgeTransport; what each failure means
 │   ├── OpenMeteo.kt       request URLs for a note's own hour, response parsing (with MiniJson)
 │   ├── Encoding.kt        hex, base64url, SHA-256
 │   └── Logging.kt         Logger, Logs, RecentLogs ring buffer
-├── data/                  NoteStore (SQLite), RecordIngest (verify, then store), BlobStore (thumbnails), Settings (DataStore)
+├── data/                  NoteStore (SQLite), RecordIngest (verify, then store), BlobStore (thumbnails), BridgeLedger (what the bridge has), Settings (DataStore)
 ├── preview/               LinkPreviewService, LinkPreviewQueue, PreviewDrafts (composer), AndroidImageTranscoder, UrlConnectionTransport
 ├── identity/              KeyProtector (Android Keystore AES-GCM), IdentityManager
 ├── capture/               SnapshotCapturer: location, one sample per sensor, battery, network
 ├── weather/               WeatherClient (HttpURLConnection), WeatherQueue (late annotations)
 ├── notes/                 NotePoster: snapshot, sign, store, queue
 ├── mesh/                  MeshServer, SyncClient, NsdDiscovery, MeshController, RelayService
+├── bridge/                BridgeFinder (which server), BridgeSync (pull, push, thumbnails), BridgeController (when), HttpsBridgeTransport, BridgeJobService
 ├── share/                 Sharing (bundles, clipboard, FileProvider, SAF), ShareInbox (shared text for the composer), QR rendering
 ├── feedback/              synthesised sounds (SoundPool), haptics, Feedback
 └── ui/                    AppRoot (bar/rail), feed, compose (new note), detail, mesh, settings, theme
@@ -123,6 +126,12 @@ link_preview_queue (author, uuid_hi, uuid_lo, url, attempts, next_attempt_at_ms,
 image_blobs (sha256 TEXT PRIMARY KEY, byte_size, last_accessed_at_ms, cached)
 unknown_records (type_code, author, uuid_hi, uuid_lo, payload, signature, received_at_ms, origin,
                  PRIMARY KEY (type_code, author, uuid_hi, uuid_lo))
+
+-- Added by version 3, the same way
+bridge_channels (name TEXT PRIMARY KEY, epoch, cursor /* '' = from the start */, started_at_ms)
+bridge_sent (type_code, author, uuid_hi, uuid_lo, PRIMARY KEY (...)) WITHOUT ROWID   -- the current epoch has it
+bridge_sent_images (sha256 TEXT PRIMARY KEY) WITHOUT ROWID
+bridge_state (name TEXT PRIMARY KEY, value)        -- address, found, etag, looked_at_ms, last_sync_ms
 ```
 
 Every column is `NOT NULL` except `link_previews.image_sha256`: missing readings are explicit
@@ -186,8 +195,9 @@ MeshController
 first, drops and logs anything invalid, and reports added, duplicates and rejected.
 
 **Foreground relay lifecycle.** The `connectedDevice` foreground service holds no logic of its own:
-it tells `MeshController` it is running, which keeps the mesh up while the app is hidden, and shows
-an ongoing notification with live peer and record counts and a **Stop** button.
+it tells `MeshController` and `BridgeController` it is running, which keeps the mesh up (and the internet
+bridge syncing, if that is on) while the app is hidden, and shows an ongoing notification with live peer
+and record counts and a **Stop** button.
 
 1. `AppContainer` watches (sharing ∧ consent ∧ foreground relay) and whether the app is visible.
 2. When all three settings are on **and** the app is visible, it starts the service. (Android refuses
@@ -197,6 +207,51 @@ an ongoing notification with live peer and record counts and a **Stop** button.
 4. **Stop** in the notification turns the setting off and stops the service; turning sharing or the
    relay off anywhere stops it too.
 5. If notifications aren't allowed, the service still runs; its notification just isn't shown.
+
+## The internet bridge
+
+The server's own [client guide](https://github.com/kusl/myblazorplayground/blob/main/src/MyBlazorPlayground.Web/wwwroot/bridge/client.md)
+is the contract; this is how the app follows it. The bridge is generic: it stores opaque bytes under
+their SHA-256 in channels, and does not speak `/meshnotes/v1`.
+
+```
+BridgeController   runs = switch on ∧ notice accepted
+  wakes: turned on · app opens · network returns · 3 s after new records · every 5 min on screen,
+         15 min with the relay · a tap · BridgeJobService
+  BridgeFinder.open     your address, else the last that worked, else GitHub's `homepage`;
+                        GET /bridge/v1 must answer as a bridge
+  BridgeSync.run        pull: page ─▶ check ids ─▶ RecordIngest ─▶ marks and cursor in one transaction, until no more
+                        push: records without a mark, mine first, then the oldest, ≤ 200 and ≤ 2 MiB at a time
+                        thumbnails: fetch the wanted ones by hash, offer the cached ones; a failure here is only logged
+```
+
+- **One sync at a time.** One coroutine owns the loop. Switching the bridge off or choosing another
+  server cancels it.
+- **Nothing is lost when the app is killed.** A page's records are stored before its cursor is saved, so
+  the worst case is reading a page twice. Marks are saved batch by batch.
+- **A mark needs proof.** A pulled record marks the local one as sent only when the bytes stored here
+  are exactly the bytes the server has. Otherwise anyone could upload a forged copy of a note and keep
+  the real one from ever being sent.
+- **State belongs to the epoch, not the address.** The default server's address changes often. A new
+  epoch clears the marks and reads the channel from the start, which shows what the server lacks.
+- **Bad data is passed over.** A record that isn't intact, doesn't parse or doesn't verify is skipped and
+  the cursor moves on. A cursor that doesn't move is an error, not a loop.
+- **Sizes adapt.** A page over 8 MiB is asked for again in smaller pieces; a push the server calls too
+  large is halved; a single record nobody takes is marked and left to the local mesh.
+- **Waits.** 1, 5, 30, then 120 minutes, plus up to a fifth. A longer `Retry-After` wins, and after one
+  not even a tap goes early. `Retry-After` up to 5 seconds is waited out inside the sync. The network
+  returning ends any other wait. No sound or vibration for failures.
+- **Two kinds of address.** A discovered one goes through `UrlPolicy`, `PublicAddressPolicy` and
+  `GuardedSslSocketFactory`, like link previews, so GitHub's field can't point the phone into a private
+  network. A chosen one may be private and use any port. Both are `https` only, and a bridge's redirects
+  are never followed (GitHub's are, so renaming the repository breaks nothing).
+- **GitHub.** Requests are conditional (`If-None-Match`), without a token and without
+  `X-GitHub-Api-Version`: a pinned version answers `410 Gone` once GitHub retires it, and installed apps
+  live longer than that.
+- **Leaving the app.** If records are still unsent, `BridgeJobService` asks `JobScheduler` for one run
+  with a network; the system repeats it with growing gaps until everything is out.
+- **Local network permission.** The bridge doesn't pass through `MeshController` and doesn't need
+  `ACCESS_LOCAL_NETWORK`.
 
 ## Sound and haptics
 
@@ -216,5 +271,5 @@ the system file picker.
 ## Logging
 
 `Logger("Tag")` with lambda messages (`log.d { … }`), so nothing is formatted below the threshold.
-Sinks: logcat (`MeshNotes.<tag>`) and `RecentLogs`, an in-memory ring of 400 lines that Settings
-shows, copies and exports. Debug builds log from DEBUG up, release builds from INFO up.
+Sinks: logcat (`MeshNotes.<tag>`) and `RecentLogs`, an in-memory ring of 2,000 lines that Settings
+copies and exports, and shows the end of. Debug builds log from DEBUG up, release builds from INFO up.

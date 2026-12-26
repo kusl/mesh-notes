@@ -107,7 +107,7 @@ class LinkPreviewStoreTest {
 
         val upgraded = NoteStore(app)
         upgraded.start()
-        assertEquals(2, upgraded.readableDatabase.version)
+        assertEquals(NoteStore.VERSION, upgraded.readableDatabase.version)
         val stored = upgraded.findNote(alice.publicKey, n.note.id)!!
         assertEquals(n.record, stored.record)
         assertEquals(listOf(a.key), stored.annotations.map { it.key })

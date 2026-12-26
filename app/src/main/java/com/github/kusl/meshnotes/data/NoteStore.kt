@@ -33,6 +33,7 @@ enum class Origin(val code: Int, val label: String) {
     WRITTEN_HERE(0, "Written on this phone"),
     MESH(1, "Received over the mesh"),
     IMPORTED(2, "Imported from a bundle"),
+    BRIDGE(3, "Received over the internet bridge"),
     ;
 
     companion object {
@@ -103,7 +104,8 @@ data class WeatherJob(val target: RecordKey, val latitude: Double, val longitude
  * Every record this phone has written or received, forever, in a private SQLite database
  * (`notes.db`): notes, weather annotations, link previews, preview removals, and records of types
  * this version doesn't know (kept byte for byte to relay). Records are append-only: there is no
- * update and no delete. Version 2 added the preview tables without touching version 1's.
+ * update and no delete. Version 2 added the preview tables and version 3 the bridge's
+ * bookkeeping ([BridgeLedger]), without touching what was there.
  *
  * Normalized so that columns are rarely null: the signed payload is the source of truth, and
  * `notes`, `note_sensors` and `weather_annotations` hold what the screens query. Writes go
@@ -211,13 +213,18 @@ class NoteStore(
         )
         db.execSQL("CREATE TABLE author_aliases (author BLOB PRIMARY KEY NOT NULL, nickname TEXT NOT NULL)")
         createVersion2(db)
+        createVersion3(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Additive only: every version 1 table and row stays exactly as it was.
+        // Additive only: every existing table and row stays exactly as it was.
         if (oldVersion < 2) {
             log.i { "Upgrading the notes database from $oldVersion to 2: adding link preview tables" }
             createVersion2(db)
+        }
+        if (oldVersion < 3) {
+            log.i { "Upgrading the notes database from $oldVersion to 3: adding bridge tables" }
+            createVersion3(db)
         }
     }
 
@@ -303,6 +310,44 @@ class NoteStore(
             )
             """.trimIndent(),
         )
+    }
+
+    private fun createVersion3(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bridge_channels (
+                name TEXT PRIMARY KEY NOT NULL,
+                epoch TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                started_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bridge_sent (
+                type_code INTEGER NOT NULL,
+                author BLOB NOT NULL,
+                uuid_hi INTEGER NOT NULL,
+                uuid_lo INTEGER NOT NULL,
+                PRIMARY KEY (type_code, author, uuid_hi, uuid_lo)
+            ) WITHOUT ROWID
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS bridge_sent_images (sha256 TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bridge_state (name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+    }
+
+    internal suspend fun <T> read(block: (SQLiteDatabase) -> T): T = withContext(Dispatchers.IO) { block(readableDatabase) }
+
+    internal suspend fun <T> write(block: (SQLiteDatabase) -> T): T = withContext(writer) {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            block(db).also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** Loads the nicknames. Call once at start-up. */
@@ -956,12 +1001,12 @@ class NoteStore(
         const val NAME = "notes.db"
         const val PAGE = 50
         const val MAX_NICKNAME = 40
-        const val VERSION = 2
+        const val VERSION = 3
         const val MAX_UNKNOWN_RECORDS = 5_000L
         const val MAX_UNKNOWN_BYTES = 16L * 1024 * 1024
 
         /** Tables of the known record types, keyed the same way: (author, uuid_hi, uuid_lo). */
-        private val TABLES = listOf(
+        internal val TABLES = listOf(
             "notes" to RecordType.NOTE,
             "weather_annotations" to RecordType.WEATHER_ANNOTATION,
             "link_previews" to RecordType.LINK_PREVIEW,

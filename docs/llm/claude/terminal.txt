@@ -1,5 +1,3 @@
-cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
-
 kushal@fedora:~/src/dotnet/myblazorplayground$ cd ~/src/kotlin/mesh-notes/; time bash export.sh; time git remote show; time git remote show origin; time ./gradlew testDebugUnitTest; time ./gradlew clean; time ./gradlew build; time ./gradlew buildDependents; time ./gradlew buildNeeded; time ./gradlew check; df -h; free -h; du -sh .;
 Wrote /home/kushal/src/kotlin/mesh-notes/docs/llm/dump.txt: 734814 bytes, ~183703 tokens
   git-tracked files in tree: 155
@@ -156,4 +154,9 @@ tmpfs           1.5G   62M  1.5G   5% /run/user/1000
 Mem:            14Gi        11Gi       728Mi       221Mi       3.7Gi       3.9Gi
 Swap:          8.0Gi       2.0Gi       6.0Gi
 235M	.
+kushal@fedora:~/src/kotlin/mesh-notes$ time git apply ~/Downloads/mesh-notes-internet-bridge.patch
+
+real	0m0.021s
+user	0m0.003s
+sys	0m0.005s
 kushal@fedora:~/src/kotlin/mesh-notes$ 

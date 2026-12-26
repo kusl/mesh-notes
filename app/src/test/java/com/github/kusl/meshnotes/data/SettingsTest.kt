@@ -26,6 +26,19 @@ class SettingsTest {
     }
 
     @Test
+    fun `the internet bridge stays off until it is switched on and its notice accepted`() {
+        val s = Settings()
+        assertFalse(s.bridgeEnabled || s.bridgeConsent || s.bridgeOn)
+        assertEquals("", s.bridgeCustomUrl)
+        assertFalse(Settings(bridgeEnabled = true).bridgeOn)
+        assertFalse(Settings(sharingEnabled = true, sharingConsent = true, bridgeEnabled = true).bridgeOn)
+        assertTrue(Settings(bridgeEnabled = true, bridgeConsent = true).bridgeOn)
+        val old = StoreJson.decodeFromString(Settings.serializer(), """{"sharingEnabled":true,"sharingConsent":true,"syncPreviewImages":false}""")
+        assertFalse(old.bridgeOn)
+        assertFalse("bridgeOn" in StoreJson.encodeToString(Settings.serializer(), s))
+    }
+
+    @Test
     fun `old, new and odd files still load`() {
         assertEquals(Settings(), StoreJson.decodeFromString(Settings.serializer(), "{}"))
         val odd = StoreJson.decodeFromString(Settings.serializer(), """{"sound":false,"futureThing":3,"sharingEnabled":null}""")

@@ -301,7 +301,12 @@ fun NoteCard(item: FeedItem, isMe: Boolean, nickname: String?, onOpen: () -> Uni
                 }
                 Pill("${body.capturedCount} captured", Palette.violet, icon = R.drawable.ic_sensors)
                 if (body.location.captured) Pill("Located", Palette.coral, icon = R.drawable.ic_location_on)
-                if (item.origin != Origin.WRITTEN_HERE) Pill(if (item.origin == Origin.MESH) "Via mesh" else "Imported", Palette.sun, icon = R.drawable.ic_hub)
+                when (item.origin) {
+                    Origin.WRITTEN_HERE -> null
+                    Origin.MESH -> "Via mesh"
+                    Origin.IMPORTED -> "Imported"
+                    Origin.BRIDGE -> "Via bridge"
+                }?.let { Pill(it, Palette.sun, icon = R.drawable.ic_hub) }
             }
         }
     }
@@ -319,7 +324,7 @@ private fun EmptyFeed(state: FeedState, onCompose: () -> Unit) {
                 state.search.isNotBlank() -> "No notes match \"${state.search}\"."
                 state.filter == AuthorFilter.Mine -> "You haven't written a note yet."
                 state.filter is AuthorFilter.Selected -> "No notes from those authors."
-                else -> "No notes yet. Write one, or turn on sharing to receive notes from phones nearby."
+                else -> "No notes yet. Write one, or turn on sharing in Mesh to receive notes from other phones."
             },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
