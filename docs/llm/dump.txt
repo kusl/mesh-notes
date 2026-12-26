@@ -1,4 +1,4 @@
-# mesh-notes export 2026-12-26T15:05:33Z
+# mesh-notes export 2026-12-26T16:00:51Z
 # Full text of source, config and README. Content files: file tree only. Binary files: path only.
 
 ## File Tree (git-tracked)
@@ -24,9 +24,17 @@ app/
               meshnotes/
                 MainActivity.kt
                 MeshNotesApp.kt
+                bridge/
+                  BridgeController.kt
+                  BridgeFinder.kt
+                  BridgeJobService.kt
+                  BridgeSync.kt
+                  HttpsBridgeTransport.kt
                 capture/
                   SnapshotCapturer.kt
                 core/
+                  Bridge.kt
+                  BridgeClient.kt
                   Cbor.kt
                   Crypto.kt
                   Encoding.kt
@@ -44,6 +52,7 @@ app/
                   Uuid7.kt
                 data/
                   BlobStore.kt
+                  BridgeLedger.kt
                   NoteStore.kt
                   RecordIngest.kt
                   Settings.kt
@@ -82,6 +91,7 @@ app/
                   feed/
                     FeedScreen.kt
                   mesh/
+                    BridgeCard.kt
                     MeshScreen.kt
                   settings/
                     SettingsScreen.kt
@@ -130,7 +140,15 @@ app/
           github/
             kusl/
               meshnotes/
+                bridge/
+                  BridgeControllerTest.kt
+                  BridgeFinderTest.kt
+                  BridgeSyncTest.kt
+                  FakeBridge.kt
+                  HttpsBridgeTransportTest.kt
                 core/
+                  BridgeClientTest.kt
+                  BridgeProtocolTest.kt
                   BundleTest.kt
                   CborTest.kt
                   CryptoTest.kt
@@ -148,6 +166,7 @@ app/
                   Uuid7Test.kt
                 data/
                   BlobStoreTest.kt
+                  BridgeLedgerTest.kt
                   LinkPreviewStoreTest.kt
                   NoteStoreTest.kt
                   SettingsTest.kt
@@ -162,10 +181,12 @@ app/
                   AndroidImageTranscoderTest.kt
                   LinkPreviewFlowTest.kt
                 ui/
+                  BridgeScreensTest.kt
                   LinkPreviewScreensTest.kt
                   ScreensTest.kt
       resources/
         fixtures/
+          bridge-vectors.json
           github-repo.html
           no-meta.html
           youtube-watch.html
@@ -180,6 +201,7 @@ docs/
       12.md
       13.md
       14.md
+      15.md
       2.md
       3.md
       4.md
@@ -1109,12 +1131,13 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 # Mesh Notes
 
 Notes that remember where, when and in what conditions they were written, and travel from phone
-to phone without servers. Each note is signed with your own Ed25519 key, can never be edited or
-deleted, and is passed on, byte for byte, by every phone that meets it.
+to phone, nearby without any server and, if you turn it on, anywhere over the internet. Each note is
+signed with your own Ed25519 key, can never be edited or deleted, and is passed on, byte for byte, by
+every phone that meets it.
 
 - Application ID: `com.github.kusl.meshnotes` (debug builds: `com.github.kusl.meshnotes.debug`, "Mesh Notes Debug")
 - Android 8.0 (API 26) and newer; targets Android 17 (API 37)
-- No Google Play Services, no Firebase, no ML Kit, no accounts, no servers
+- No Google Play Services, no Firebase, no ML Kit, no accounts, and no server unless you turn on the internet bridge
 - One signed APK on GitHub Releases on every push to `main`, for [Obtainium](https://github.com/ImranR98/Obtainium)
 - License: [GNU AGPL v3 or later](LICENSE) (`AGPL-3.0-or-later`)
 
@@ -1131,9 +1154,13 @@ Mesh Notes is built to share. Every note carries:
 - your **public key**, which is your identity.
 
 With sharing on, your notes, and every note your phone has received, are offered openly to any
-phone nearby running Mesh Notes, and through those phones to others. Strangers can keep them and
-pass them on. A note can never be edited or deleted, here or anywhere it has reached. The app asks
-you to accept this before sharing starts for the first time.
+phone nearby running Mesh Notes, and through those phones to others. Strangers can keep them, pass
+them on and publish them on the internet. A note can never be edited or deleted, here or anywhere it
+has reached. The app asks you to accept this before sharing starts for the first time.
+
+With the **internet bridge** on, your notes and the notes you received from others go to a public
+server where anyone can read them. It is a separate switch with its own notice, and it is off until
+you accept that.
 
 The app also logs generously (to logcat and to an in-memory buffer you can view in Settings),
 because it is meant to be inspectable, not discreet.
@@ -1187,6 +1214,11 @@ verified on arrival; anything that doesn't verify is dropped and logged. Sharing
 app is open. Turn on **Foreground relay** to keep it running in the background, with an ongoing
 notification and a Stop button.
 
+**Internet bridge.** Optional, off by default, and independent of sharing nearby. Turn on **Mesh →
+Sync over the internet** and phones that never meet swap notes through a public server, whenever each
+of them happens to be online. There is nothing to set up: the app finds the default server by itself.
+See [Internet bridge](#internet-bridge).
+
 **Without a network.** A note (with its annotations) can be shown as a QR code. Any scanner app can
 read it and share the text back to Mesh Notes. A note too long for one code (about 2.9 KB) gets a
 warning and a pointer to the file route instead: every note, or all of them, can be shared or saved
@@ -1197,6 +1229,43 @@ adds records, after checking each signature.
 sounds synthesised by the app itself (no audio files) for posting, finding a peer, syncing and
 errors. Sounds follow the phone's media volume, mute and headphones; the app never touches ringer
 or Do Not Disturb settings. Settings has switches for Sound, Haptics and Reduce motion.
+
+## Internet bridge
+
+The bridge is a mailbox for phones that are never on the same Wi-Fi. A phone leaves its signed records
+on a server and collects what others left. The server is the generic, open source bridge of
+[my blazor playground](https://github.com/kusl/myblazorplayground); it stores bytes and knows nothing
+about notes. Phones trust it with nothing: every signature is checked on arrival, as over Wi-Fi.
+
+**Everything else works the same without it.** Writing, weather, previews, sharing nearby, QR codes and
+files never wait for the bridge. When the server or the network is away, the Mesh screen says so in one
+quiet line and the app tries again later: after 1 minute, 5 minutes, 30 minutes, then every 2 hours, or
+sooner when you tap *Sync now* or the network comes back.
+
+**When it syncs.** When the app opens, when the network returns, a few seconds after you post, every 5
+minutes while the app is on screen, and every 15 minutes while the foreground relay runs. Notes still
+unsent when you leave the app are handed to Android's job scheduler, which sends them once there is a
+network. With sharing nearby on too, a phone carries notes both ways between the Wi-Fi around it and
+the bridge.
+
+**Finding the server.** The default server has no fixed address, so its current one is kept in the
+website field of its GitHub repository. The app reads
+`https://api.github.com/repos/kusl/myblazorplayground` at most once a day, once more when the known
+address stops answering (at most hourly), and when you tap *Find the server again*. It needs no GitHub
+account or token. A new address is used only after it has answered as a bridge, and the old one is kept
+until then.
+
+**Your own server.** *Choose a server* takes any `https://` address that runs the same bridge. GitHub is
+then never asked. The certificate must be one Android trusts. For an address inside your own network,
+Android 17 also wants the *Nearby devices* permission, which *Share nearby* asks for.
+
+**What it costs.** Checking for news is one small request. A new phone downloads the channel once, a
+phone reads back once what it uploaded, and once a month the channel is read again from the start.
+Thumbnails follow *Sync preview images* in Settings. Downloads stop while the phone has less than 64 MB
+free.
+
+**When something is wrong**, *Settings → Recent log* has every request, answer, retry and address change
+under `Bridge`, `BridgeClient`, `BridgeFinder`, `BridgeSync` and `BridgeJob`.
 
 ## Your identity key
 
@@ -1220,8 +1289,8 @@ a backup or explicitly start a new identity. It never replaces your identity sil
 |---|---|---|
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | The location in each note | Notes say `PERMISSION_DENIED`; weather says `NOT_ASKED` |
 | `ACTIVITY_RECOGNITION` (Android 10+) | The step counter sensor | The step counter says `PERMISSION_DENIED` |
-| `ACCESS_LOCAL_NETWORK` (Android 17+, Nearby devices group) | `NsdManager` discovery and LAN sockets for the mesh | Mesh sharing can't start; QR codes and files still work |
-| `INTERNET` | Open-Meteo weather lookups and the local mesh | – |
+| `ACCESS_LOCAL_NETWORK` (Android 17+, Nearby devices group) | `NsdManager` discovery and LAN sockets for the mesh | Mesh sharing can't start; the internet bridge, QR codes and files still work |
+| `INTERNET` | Open-Meteo weather lookups, link previews, the local mesh and the optional internet bridge | – |
 | `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | Knowing whether the phone is online, and the network type in notes | – |
 | `CHANGE_WIFI_MULTICAST_STATE` | Receiving mDNS announcements; also qualifies the relay service | – |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | The optional foreground relay | – |
@@ -1264,7 +1333,7 @@ with platform 37.1. Gradle and AGP download everything else.
 ./gradlew assembleRelease     # signed with the debug key unless KEYSTORE_FILE is set
 ```
 
-The stack: Gradle 9.9.3, AGP 9.5.3 with its built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00,
+The stack: Gradle 9.9.4, AGP 9.5.3 with its built-in Kotlin, Kotlin 2.5.0, Compose BOM 2026.12.00,
 `compileSdk` 37.1, `targetSdk` 37, `minSdk` 26. No kapt, no KSP, no AGP opt-out flags. R8 shrinks
 code and resources but does not obfuscate, so stack traces stay readable. Dependencies resolve
 from Google's mirror of Maven Central first, because Central rate-limits shared CI IP ranges.
@@ -1315,7 +1384,8 @@ name is the UTC build time, such as `2026.12.09.1430`. Local builds are version 
 - [docs/architecture.md](docs/architecture.md): how the code is organised, the key protection and
   backup design, the database schema and the relay's lifecycle.
 - [docs/wire-format.md](docs/wire-format.md): the exact signed CBOR records, the signing preimage, the
-  bundle format and the mesh HTTP endpoints, for anyone writing a compatible client.
+  bundle format, the mesh HTTP endpoints and what goes over the internet bridge, for anyone writing a
+  compatible client.
 
 ## Credits
 
@@ -1474,7 +1544,7 @@ tasks.withType<Test>().configureEach {
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Open-Meteo weather lookups and the local mesh HTTP server/client. -->
+    <!-- Open-Meteo weather lookups, the local mesh HTTP server/client and the optional internet bridge. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -1559,6 +1629,11 @@ tasks.withType<Test>().configureEach {
             android:name=".mesh.RelayService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".bridge.BridgeJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Bundles and key backups are shared from the private cache folder. -->
         <provider
@@ -1675,6 +1750,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.StrictMode
 import android.util.Log
+import com.github.kusl.meshnotes.bridge.BridgeController
+import com.github.kusl.meshnotes.bridge.BridgeFinder
+import com.github.kusl.meshnotes.bridge.BridgeJobService
+import com.github.kusl.meshnotes.bridge.BridgeSync
+import com.github.kusl.meshnotes.bridge.HttpsBridgeTransport
 import com.github.kusl.meshnotes.capture.SnapshotCapturer
 import com.github.kusl.meshnotes.core.LogLevel
 import com.github.kusl.meshnotes.core.LogSink
@@ -1687,6 +1767,7 @@ import com.github.kusl.meshnotes.core.RecentLogs
 import com.github.kusl.meshnotes.core.SystemDns
 import com.github.kusl.meshnotes.core.Uuid7Generator
 import com.github.kusl.meshnotes.data.BlobStore
+import com.github.kusl.meshnotes.data.BridgeLedger
 import com.github.kusl.meshnotes.data.NoteStore
 import com.github.kusl.meshnotes.data.RecordIngest
 import com.github.kusl.meshnotes.data.SettingsRepository
@@ -1800,6 +1881,29 @@ class AppContainer(
         scope = scope,
     )
 
+    private val bridgeLedger = BridgeLedger(store)
+    private val bridgeFinder = BridgeFinder(bridgeLedger, guarded = HttpsBridgeTransport(PublicAddressPolicy), direct = HttpsBridgeTransport(policy = null))
+    private val bridgeSync = BridgeSync(
+        store = store,
+        ledger = bridgeLedger,
+        ingest = ingest,
+        blobs = blobs,
+        syncImages = { settings.state.value.syncPreviewImages },
+        me = { (identity.state.value as? IdentityState.Ready)?.publicKey },
+        freeBytes = { app.filesDir.usableSpace },
+    )
+
+    val bridge = BridgeController(
+        ledger = bridgeLedger,
+        settings = settings.state,
+        changes = store.changes,
+        open = bridgeFinder::open,
+        sync = { server -> bridgeSync.run(server.client, server.info) },
+        isOnline = capturer::isOnline,
+        scheduleJob = { BridgeJobService.schedule(app) },
+        scope = scope,
+    )
+
     private val _visible = MutableStateFlow(false)
 
     /** Whether the app is on screen. */
@@ -1808,10 +1912,16 @@ class AppContainer(
     fun setVisible(isVisible: Boolean) {
         _visible.value = isVisible
         mesh.setVisible(isVisible)
+        bridge.setVisible(isVisible)
         if (isVisible) {
             weatherQueue.trigger()
             previewQueue.trigger()
         }
+    }
+
+    fun setRelayRunning(running: Boolean) {
+        mesh.setServiceRunning(running)
+        bridge.setRelaying(running)
     }
 
     init {
@@ -1822,6 +1932,7 @@ class AppContainer(
         weatherQueue.start()
         previewQueue.start()
         mesh.start()
+        bridge.start()
         watchNetwork()
 
         // The relay service runs while sharing and the relay are on; it may only be started while the app is visible.
@@ -1842,9 +1953,10 @@ class AppContainer(
                 }
             }
         }
+        scope.launch { bridge.synced.collect { if (visible.value) feedback.synced() } }
     }
 
-    /** Late weather lookups and queued link previews wait for the network; this nudges them when it comes back. */
+    /** Late weather lookups, queued link previews and the bridge wait for the network; this nudges them when it comes back. */
     private fun watchNetwork() {
         try {
             app.getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(
@@ -1853,6 +1965,7 @@ class AppContainer(
                         log.d { "Network available" }
                         weatherQueue.trigger()
                         previewQueue.trigger()
+                        bridge.networkReturned()
                     }
                 },
             )
@@ -1869,7 +1982,7 @@ class MeshNotesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val recent = RecentLogs()
+        val recent = RecentLogs(capacity = 2_000)
         Logs.minLevel = if (BuildConfig.DEBUG) LogLevel.DEBUG else LogLevel.INFO
         Logs.install(LogcatSink)
         Logs.install(recent)
@@ -1887,6 +2000,884 @@ class MeshNotesApp : Application() {
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())
         }
         container = AppContainer(this, recent)
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/bridge/BridgeController.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import android.database.SQLException
+import android.os.SystemClock
+import com.github.kusl.meshnotes.core.BridgeBackoff
+import com.github.kusl.meshnotes.core.BridgeException
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.core.Logger
+import com.github.kusl.meshnotes.data.BridgeLedger
+import com.github.kusl.meshnotes.data.Settings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class BridgeState(
+    val syncing: Boolean = false,
+    val online: Boolean = true,
+    val address: String? = null,
+    val source: BridgeSource? = null,
+    val lastSyncMs: Long? = null,
+    val problem: BridgeProblem? = null,
+    val retryAtMs: Long? = null,
+    val received: Int = 0,
+    val sent: Int = 0,
+    val rejected: Int = 0,
+    val waiting: Long = 0,
+)
+
+class BridgeController(
+    private val ledger: BridgeLedger,
+    private val settings: StateFlow<Settings>,
+    private val changes: StateFlow<Long>,
+    private val open: suspend (custom: String, lookAgain: Boolean) -> BridgeServer,
+    private val sync: suspend (BridgeServer) -> BridgeOutcome,
+    private val isOnline: () -> Boolean,
+    private val scheduleJob: () -> Unit,
+    private val scope: CoroutineScope,
+    private val timing: Timing = Timing(),
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val uptime: () -> Long = SystemClock::elapsedRealtime,
+) {
+    data class Timing(
+        val settleMs: Long = 3_000,
+        val newRecordsGapMs: Long = 10_000,
+        val gapMs: Long = 60_000,
+        val visiblePeriodMs: Long = 5 * 60_000L,
+        val relayPeriodMs: Long = 15 * 60_000L,
+        val jobMs: Long = 4 * 60_000L,
+    )
+
+    private enum class Want { NOTHING, SYNC, NEW_RECORDS, NOW, LOOK_AGAIN }
+
+    private val log = Logger("Bridge")
+    private val _state = MutableStateFlow(BridgeState())
+    private val _synced = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private val want = MutableStateFlow(Want.NOTHING)
+    private val runs = MutableStateFlow(0L)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile private var visible = false
+    @Volatile private var relaying = false
+    @Volatile private var lastRunAt: Long? = null
+    @Volatile private var notBefore = 0L
+    @Volatile private var pausedUntil = 0L
+    @Volatile private var failures = 0
+
+    val state: StateFlow<BridgeState> = _state.asStateFlow()
+    val synced: SharedFlow<Unit> = _synced.asSharedFlow()
+
+    fun setVisible(isVisible: Boolean) {
+        visible = isVisible
+        if (isVisible) {
+            ask(Want.SYNC)
+        } else {
+            scope.launch {
+                val waiting = if (settings.value.bridgeOn) countWaiting() else 0
+                if (waiting > 0) {
+                    log.i { "$waiting records still wait to be sent; the system finishes that once there is a network" }
+                    scheduleJob()
+                }
+            }
+        }
+    }
+
+    fun setRelaying(isRelaying: Boolean) {
+        relaying = isRelaying
+        wake.trySend(Unit)
+    }
+
+    fun networkReturned() {
+        if (uptime() >= pausedUntil) notBefore = 0
+        ask(if (failures > 0) Want.NEW_RECORDS else Want.SYNC)
+    }
+
+    fun syncNow() = ask(Want.NOW)
+
+    fun findServer() = ask(Want.LOOK_AGAIN)
+
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    fun start() {
+        scope.launch {
+            val last = ledger.get(BridgeLedger.LAST_SYNC)?.toLongOrNull()
+            _state.update { it.copy(lastSyncMs = it.lastSyncMs ?: last) }
+        }
+        scope.launch {
+            settings.map { it.bridgeOn to it.bridgeCustomUrl }.distinctUntilChanged().collectLatest { (on, custom) ->
+                failures = 0
+                notBefore = 0
+                pausedUntil = 0
+                lastRunAt = null
+                val source = if (custom.isBlank()) BridgeSource.DISCOVERED else BridgeSource.CUSTOM
+                val address = custom.ifBlank { ledger.get(BridgeLedger.ADDRESS) }
+                _state.update { it.copy(syncing = false, problem = null, retryAtMs = null, address = address, source = source) }
+                if (on) {
+                    log.i { "Bridge on, ${if (custom.isBlank()) "server found through GitHub" else "server $custom"}" }
+                    want.value = Want.SYNC
+                    keepSyncing(custom)
+                }
+            }
+        }
+        scope.launch {
+            changes.debounce(timing.settleMs).collect {
+                if (countWaiting() > 0 && settings.value.bridgeOn) ask(Want.NEW_RECORDS)
+            }
+        }
+    }
+
+    suspend fun finishSending(): Boolean {
+        if (ledger.unsentCount() == 0L) return true
+        withTimeoutOrNull(timing.jobMs) {
+            settings.first { it.bridgeOn }
+            if (uptime() < notBefore) return@withTimeoutOrNull
+            val before = runs.value
+            ask(Want.NEW_RECORDS)
+            combine(settings, runs) { s, n -> !s.bridgeOn || n != before }.first { it }
+        }
+        return ledger.unsentCount() == 0L
+    }
+
+    private suspend fun countWaiting(): Long = try {
+        ledger.unsentCount().also { waiting -> _state.update { it.copy(waiting = waiting) } }
+    } catch (e: SQLException) {
+        log.w(e) { "Counting unsent records failed" }
+        0
+    }
+
+    private fun ask(wanted: Want) {
+        want.update { maxOf(it, wanted) }
+        wake.trySend(Unit)
+    }
+
+    private suspend fun keepSyncing(custom: String) {
+        while (true) {
+            val wait = dueAt(want.value) - uptime()
+            when {
+                wait > 0 -> withTimeoutOrNull(wait) { wake.receive() }
+                !isOnline() -> {
+                    if (_state.value.online) log.i { "No network; syncing when it returns" }
+                    _state.update { it.copy(online = false) }
+                    withTimeoutOrNull(timing.gapMs) { wake.receive() }
+                }
+                else -> {
+                    val wanted = want.value
+                    want.value = Want.NOTHING
+                    run(custom, wanted)
+                }
+            }
+        }
+    }
+
+    private fun dueAt(wanted: Want): Long {
+        val last = lastRunAt
+        val period = if (visible) timing.visiblePeriodMs else timing.relayPeriodMs
+        val gap = when (wanted) {
+            Want.NOW, Want.LOOK_AGAIN -> return pausedUntil
+            Want.NEW_RECORDS -> timing.newRecordsGapMs
+            Want.SYNC -> timing.gapMs
+            Want.NOTHING -> if (visible || relaying) period else return Long.MAX_VALUE
+        }
+        return maxOf(notBefore, if (last == null) 0 else last + gap)
+    }
+
+    private suspend fun run(custom: String, wanted: Want) {
+        val started = uptime()
+        lastRunAt = started
+        log.i { "Sync starts ($wanted)" }
+        _state.update { it.copy(syncing = true, online = true) }
+        try {
+            val server = open(custom, wanted == Want.LOOK_AGAIN)
+            _state.update { it.copy(address = server.address, source = server.source) }
+            val outcome = sync(server)
+            val now = clock()
+            ledger.put(BridgeLedger.LAST_SYNC to now.toString())
+            failures = 0
+            notBefore = 0
+            pausedUntil = 0
+            _state.update {
+                it.copy(
+                    lastSyncMs = now,
+                    problem = null,
+                    retryAtMs = null,
+                    received = it.received + outcome.received.added,
+                    sent = it.sent + outcome.sent,
+                    rejected = it.rejected + outcome.received.rejected,
+                )
+            }
+            if (!outcome.complete) want.update { maxOf(it, Want.NEW_RECORDS) }
+            if (outcome.received.added > 0 || outcome.sent > 0) _synced.tryEmit(Unit)
+            log.i { "Sync done in ${uptime() - started} ms" }
+        } catch (e: CancellationException) {
+            log.i { "Sync stopped after ${uptime() - started} ms" }
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            failed(e, uptime() - started)
+        } finally {
+            lastRunAt = uptime()
+            _state.update { it.copy(syncing = false) }
+            runs.update { it + 1 }
+        }
+        countWaiting()
+    }
+
+    private fun failed(e: Exception, tookMs: Long) {
+        failures++
+        val retryAfter = (e as? BridgeException)?.retryAfterMs
+        val wait = BridgeBackoff.delayMs(failures, retryAfter)
+        notBefore = uptime() + wait
+        pausedUntil = if (retryAfter == null) 0 else uptime() + retryAfter
+        log.w(e) { "Sync failed after $tookMs ms (failure $failures in a row); next try in ${wait / 1_000} s" }
+        _state.update { it.copy(problem = (e as? BridgeException)?.problem ?: BridgeProblem.FAILED, retryAtMs = clock() + wait) }
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/bridge/BridgeFinder.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import com.github.kusl.meshnotes.core.BridgeAddress
+import com.github.kusl.meshnotes.core.BridgeClient
+import com.github.kusl.meshnotes.core.BridgeException
+import com.github.kusl.meshnotes.core.BridgeInfo
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.core.BridgeProtocol
+import com.github.kusl.meshnotes.core.BridgeRequest
+import com.github.kusl.meshnotes.core.BridgeTransport
+import com.github.kusl.meshnotes.core.HttpResult
+import com.github.kusl.meshnotes.core.Logger
+import com.github.kusl.meshnotes.data.BridgeLedger
+import java.io.IOException
+import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+
+enum class BridgeSource { CUSTOM, DISCOVERED }
+
+class BridgeServer(val client: BridgeClient, val info: BridgeInfo, val source: BridgeSource) {
+    val address: String get() = client.base.toString()
+}
+
+class BridgeFinder(
+    private val ledger: BridgeLedger,
+    private val guarded: BridgeTransport,
+    private val direct: BridgeTransport,
+    private val discoveryUrl: String = DISCOVERY_URL,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val log = Logger("BridgeFinder")
+
+    suspend fun open(custom: String, lookAgain: Boolean): BridgeServer {
+        if (custom.isNotBlank()) {
+            val base = try {
+                BridgeAddress.custom(custom)
+            } catch (e: IllegalArgumentException) {
+                throw BridgeException(BridgeProblem.NO_ADDRESS, "The chosen address can't be used: ${e.message}", cause = e)
+            }
+            return connect(base, direct, BridgeSource.CUSTOM)
+        }
+        val known = ledger.get(BridgeLedger.ADDRESS)
+        var asked = false
+
+        suspend fun lookOnce(gapMs: Long): Boolean {
+            if (asked || !isDue(gapMs)) return false
+            asked = true
+            return look()
+        }
+
+        val looked = lookOnce(if (lookAgain) ASKED_GAP_MS else if (known == null) RETRY_GAP_MS else DAILY_GAP_MS)
+        val found = ledger.get(BridgeLedger.FOUND)
+        val tried = HashSet<String>()
+        var failure: BridgeException? = null
+
+        suspend fun attempt(address: String?): BridgeServer? {
+            if (address == null || !tried.add(address)) return null
+            return try {
+                connect(URI(address), guarded, BridgeSource.DISCOVERED).also {
+                    if (address != known) {
+                        ledger.put(BridgeLedger.ADDRESS to address)
+                        log.i { "The bridge is now at $address (was ${known ?: "unknown"})" }
+                    }
+                }
+            } catch (e: BridgeException) {
+                currentCoroutineContext().ensureActive()
+                if (e.problem == BridgeProblem.BUSY) throw e
+                log.w { "No bridge at $address: ${e.message}" }
+                failure = failure ?: e
+                null
+            }
+        }
+
+        for (address in if (looked) listOf(found, known) else listOf(known, found)) attempt(address)?.let { return it }
+        if (lookOnce(RETRY_GAP_MS)) attempt(ledger.get(BridgeLedger.FOUND))?.let { return it }
+        throw failure ?: BridgeException(BridgeProblem.NO_ADDRESS, "No address is known and GitHub names none")
+    }
+
+    private suspend fun connect(base: URI, transport: BridgeTransport, source: BridgeSource): BridgeServer {
+        val client = BridgeClient(base, transport)
+        val info = runInterruptible(Dispatchers.IO) { client.info() }
+        log.d { "$base is ${info.server} with ${info.channels.size} channels" }
+        return BridgeServer(client, info, source)
+    }
+
+    private suspend fun isDue(gapMs: Long): Boolean {
+        val lookedAt = ledger.get(BridgeLedger.LOOKED_AT)?.toLongOrNull() ?: return true
+        return clock() - lookedAt !in 0 until gapMs
+    }
+
+    private suspend fun look(): Boolean {
+        val found = ledger.get(BridgeLedger.FOUND)
+        val etag = ledger.get(BridgeLedger.ETAG)
+        val response = try {
+            runInterruptible(Dispatchers.IO) { ask(etag) }
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            log.w(e) { "Asking GitHub for the bridge's address failed" }
+            return false
+        }
+        val now = clock().toString()
+        if (response.status == 200) {
+            val homepage = try {
+                BridgeProtocol.homepage(response.body)
+            } catch (e: BridgeException) {
+                log.w { "GitHub's answer couldn't be read: ${e.message}" }
+                ledger.put(BridgeLedger.LOOKED_AT to now)
+                return false
+            }
+            val address = homepage?.let {
+                try {
+                    BridgeAddress.discovered(it).toString()
+                } catch (e: IllegalArgumentException) {
+                    log.w { "GitHub names ${it.take(200)}, which can't be used: ${e.message}" }
+                    null
+                }
+            }
+            log.i { "GitHub names ${address ?: "no usable address"} (before: ${found ?: "none"})" }
+            ledger.put(BridgeLedger.FOUND to address, BridgeLedger.ETAG to response.headers["etag"], BridgeLedger.LOOKED_AT to now)
+            return true
+        }
+        ledger.put(BridgeLedger.LOOKED_AT to now)
+        if (response.status == 304) {
+            log.i { "GitHub still names ${found ?: "no usable address"}" }
+            return true
+        }
+        log.w { "GitHub answered HTTP ${response.status}; keeping ${found ?: "no address"}" }
+        return false
+    }
+
+    private fun ask(etag: String?): HttpResult {
+        var url = URI(discoveryUrl)
+        val headers = if (etag == null) emptyMap() else mapOf("If-None-Match" to etag)
+        repeat(MAX_REDIRECTS) {
+            val response = guarded.send(BridgeRequest("GET", url, MAX_ANSWER_BYTES, "application/vnd.github+json", headers = headers))
+            val location = response.location
+            if (response.status !in REDIRECTS || location == null) return response
+            url = try {
+                url.resolve(location)
+            } catch (e: IllegalArgumentException) {
+                throw IOException("GitHub redirects to an unreadable address", e)
+            }
+            log.i { "GitHub redirects to $url" }
+        }
+        throw IOException("GitHub redirects too often")
+    }
+
+    companion object {
+        const val DISCOVERY_URL = "https://api.github.com/repos/kusl/myblazorplayground"
+        const val ASKED_GAP_MS = 60_000L
+        const val RETRY_GAP_MS = 60 * 60_000L
+        const val DAILY_GAP_MS = 24 * 60 * 60_000L
+        private const val MAX_REDIRECTS = 4
+        private const val MAX_ANSWER_BYTES = 256 * 1024
+        private val REDIRECTS = setOf(301, 302, 307, 308)
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/bridge/BridgeJobService.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import com.github.kusl.meshnotes.MeshNotesApp
+import com.github.kusl.meshnotes.core.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+class BridgeJobService : JobService() {
+    private val log = Logger("BridgeJob")
+    private var work: Job? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val container = (application as MeshNotesApp).container
+        work = container.scope.launch {
+            val done = try {
+                !container.settings.current().bridgeOn || container.bridge.finishSending()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.w(e) { "Sending in the background failed" }
+                false
+            }
+            log.i { if (done) "Nothing left to send" else "Records still wait; the system tries again later" }
+            jobFinished(params, !done)
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        log.i { "The system stopped the job" }
+        work?.cancel()
+        return true
+    }
+
+    companion object {
+        private const val JOB_ID = 1
+        private const val RETRY_MS = 10 * 60_000L
+
+        fun schedule(context: Context) {
+            val job = JobInfo.Builder(JOB_ID, ComponentName(context, BridgeJobService::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setBackoffCriteria(RETRY_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                .build()
+            try {
+                context.getSystemService(JobScheduler::class.java)?.schedule(job)
+            } catch (e: RuntimeException) {
+                Logger("BridgeJob").w(e) { "The system refused the job; the next app start sends the rest" }
+            }
+        }
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/bridge/BridgeSync.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import com.github.kusl.meshnotes.core.AuthorKey
+import com.github.kusl.meshnotes.core.BridgeChannel
+import com.github.kusl.meshnotes.core.BridgeClient
+import com.github.kusl.meshnotes.core.BridgeException
+import com.github.kusl.meshnotes.core.BridgeInfo
+import com.github.kusl.meshnotes.core.BridgeItem
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.core.BridgeProtocol
+import com.github.kusl.meshnotes.core.Cbor
+import com.github.kusl.meshnotes.core.CborException
+import com.github.kusl.meshnotes.core.Logger
+import com.github.kusl.meshnotes.core.PreviewImage
+import com.github.kusl.meshnotes.core.RecordKey
+import com.github.kusl.meshnotes.core.SignedRecord
+import com.github.kusl.meshnotes.data.BlobStore
+import com.github.kusl.meshnotes.data.BridgeLedger
+import com.github.kusl.meshnotes.data.IngestResult
+import com.github.kusl.meshnotes.data.NoteStore
+import com.github.kusl.meshnotes.data.Origin
+import com.github.kusl.meshnotes.data.RecordIngest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+
+data class BridgeOutcome(
+    val received: IngestResult = IngestResult.NONE,
+    val sent: Int = 0,
+    val imagesReceived: Int = 0,
+    val imagesSent: Int = 0,
+    val complete: Boolean = true,
+)
+
+class BridgeSync(
+    private val store: NoteStore,
+    private val ledger: BridgeLedger,
+    private val ingest: RecordIngest,
+    private val blobs: BlobStore,
+    private val syncImages: () -> Boolean,
+    private val me: () -> AuthorKey?,
+    private val freeBytes: () -> Long,
+    private val limits: Limits = Limits(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    data class Limits(
+        val pageRecords: Int = 100,
+        val pagesPerSync: Int = 200,
+        val batchRecords: Int = 200,
+        val batchBytes: Long = 2L * 1024 * 1024,
+        val pushesPerSync: Int = 5_000,
+        val imagesPerSync: Int = 200,
+        val imageBatch: Int = 16,
+        val minFreeBytes: Long = 64L * 1024 * 1024,
+    )
+
+    private class Pulled(val epoch: String, val result: IngestResult, val complete: Boolean)
+
+    private class Outgoing(val key: RecordKey, val data: ByteArray) {
+        val id: String = BridgeProtocol.idOf(data)
+    }
+
+    private class Miss(val count: Int, val retryAtMs: Long)
+
+    private val log = Logger("BridgeSync")
+    private val misses = HashMap<String, Miss>()
+    private var imagesNotBeforeMs = 0L
+
+    suspend fun run(client: BridgeClient, info: BridgeInfo): BridgeOutcome {
+        val channel = info.channel(BridgeProtocol.RECORDS)
+            ?: throw BridgeException(BridgeProblem.CHANNEL_CLOSED, "${client.base} has no open ${BridgeProtocol.APP}/${BridgeProtocol.RECORDS} channel")
+        var received = IngestResult.NONE
+        var sent = 0
+        var complete = false
+        for (round in 1..MAX_ROUNDS) {
+            val pulled = pull(client, info, channel, skipIfCurrent = round == 1)
+            received += pulled.result
+            if (!pulled.complete) break
+            val keys = ledger.unsent(me(), limits.pushesPerSync)
+            val stored = push(client, info, channel, pulled.epoch, keys)
+            sent += stored.count
+            if (stored.sameEpoch) {
+                complete = keys.size < limits.pushesPerSync
+                break
+            }
+            log.i { "The channel started over during the sync; pulling again" }
+        }
+        val (imagesIn, imagesOut) = syncThumbnails(client, info)
+        log.i {
+            "Synced with ${client.base}: received ${received.added}, already here ${received.duplicates}, rejected ${received.rejected}, " +
+                "sent $sent, thumbnails in $imagesIn, out $imagesOut${if (complete) "" else ", more to do"}"
+        }
+        return BridgeOutcome(received, sent, imagesIn, imagesOut, complete)
+    }
+
+    private suspend fun pull(client: BridgeClient, info: BridgeInfo, channel: BridgeChannel, skipIfCurrent: Boolean): Pulled {
+        val name = BridgeProtocol.RECORDS
+        if (ledger.mark(name)?.let { clock() - it.startedAtMs !in -START_OVER_MS..START_OVER_MS } == true) {
+            log.i { "Reading the channel from the start again, as every month" }
+            ledger.rewind(name, clock())
+        }
+        val mark = ledger.mark(name)
+        var epoch = mark?.epoch
+        var cursor = mark?.cursor.orEmpty()
+        if (skipIfCurrent && epoch == channel.epoch && cursor == channel.cursor) return Pulled(channel.epoch, IngestResult.NONE, complete = true)
+        var limit = limits.pageRecords.coerceIn(1, info.limits.maxPullRecords.coerceAtLeast(1))
+        var result = IngestResult.NONE
+        var pages = 0
+        while (true) {
+            if (freeBytes() < limits.minFreeBytes) throw BridgeException(BridgeProblem.STORAGE_LOW, "Only ${freeBytes()} bytes are free; not pulling")
+            val page = try {
+                ask { client.pull(name, cursor, limit) }
+            } catch (e: BridgeException) {
+                if (e.problem != BridgeProblem.TOO_LARGE || limit == 1) throw e
+                limit = maxOf(1, limit / 4)
+                log.w { "${e.message}; asking for $limit records at a time" }
+                continue
+            }
+            if (page.reset || page.epoch != epoch) {
+                log.i { "New channel life ${page.epoch} (before: ${epoch ?: "none"}, reset ${page.reset}); every record counts as unsent" }
+                ledger.begin(name, page.epoch, clock())
+                epoch = page.epoch
+            }
+            val parsed = page.records.mapNotNull { item -> parse(item)?.let { it to item } }
+            val unreadable = page.records.size - parsed.size
+            if (unreadable > 0) log.w { "Skipped $unreadable unreadable records of ${page.records.size}" }
+            result += ingest.ingest(parsed.map { it.first }, Origin.BRIDGE) + IngestResult(0, 0, unreadable)
+            ledger.pageStored(page.epoch, page.cursor, parsed.filter { (record, item) -> envelopeId(record) == item.id }.map { it.first })
+            pages++
+            if (!page.more) return Pulled(page.epoch, result, complete = true)
+            if (page.cursor == cursor) throw BridgeException(BridgeProblem.NOT_A_BRIDGE, "${client.base} says there is more but its cursor doesn't move")
+            cursor = page.cursor
+            if (pages >= limits.pagesPerSync) return Pulled(page.epoch, result, complete = false)
+        }
+    }
+
+    private fun parse(item: BridgeItem): SignedRecord? {
+        val data = BridgeProtocol.intactData(item) ?: return null
+        return try {
+            SignedRecord.fromCbor(Cbor.decode(data))
+        } catch (_: CborException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun envelopeId(record: SignedRecord) = BridgeProtocol.idOf(Cbor.encode(record.toCbor()))
+
+    private class Stored(val count: Int, val sameEpoch: Boolean)
+
+    private suspend fun push(client: BridgeClient, info: BridgeInfo, channel: BridgeChannel, epoch: String, keys: List<RecordKey>): Stored {
+        val maxRecords = limits.batchRecords.coerceIn(1, info.limits.maxPushRecords.coerceAtLeast(1))
+        val maxBytes = limits.batchBytes.coerceIn(1, (info.limits.maxRequestBytes / 2).coerceAtLeast(1))
+        val batch = ArrayList<Outgoing>()
+        var bytes = 0L
+        var count = 0
+        for (key in keys) {
+            val record = store.records(listOf(key)).firstOrNull() ?: continue
+            val outgoing = Outgoing(key, Cbor.encode(record.toCbor()))
+            if (outgoing.data.size > channel.maxRecordBytes) {
+                log.w { "Record ${key.uuid} is ${outgoing.data.size} bytes, more than the bridge takes; it stays on this phone and nearby ones" }
+                ledger.recordsSent(listOf(key))
+                continue
+            }
+            if (batch.size == maxRecords || (batch.isNotEmpty() && bytes + outgoing.data.size > maxBytes)) {
+                count += send(client, epoch, batch) ?: return Stored(count, sameEpoch = false)
+                batch.clear()
+                bytes = 0
+            }
+            batch += outgoing
+            bytes += outgoing.data.size
+        }
+        if (batch.isNotEmpty()) count += send(client, epoch, batch) ?: return Stored(count, sameEpoch = false)
+        return Stored(count, sameEpoch = true)
+    }
+
+    private suspend fun send(client: BridgeClient, epoch: String, batch: List<Outgoing>): Int? {
+        val answer = try {
+            ask { client.push(BridgeProtocol.RECORDS, batch.map { it.data }) }
+        } catch (e: BridgeException) {
+            if (e.problem != BridgeProblem.TOO_LARGE) throw e
+            if (batch.size == 1) {
+                log.w { "Record ${batch.single().key.uuid} is too large for the bridge; it stays on this phone and nearby ones" }
+                ledger.recordsSent(batch.map { it.key })
+                return 0
+            }
+            val half = batch.size / 2
+            log.w { "${batch.size} records are too large together; sending them in halves" }
+            val first = send(client, epoch, batch.take(half)) ?: return null
+            return first + (send(client, epoch, batch.drop(half)) ?: return null)
+        }
+        if (answer.epoch != epoch) return null
+        val acknowledged = answer.results.mapTo(HashSet()) { it.id }
+        val done = batch.filter { it.id in acknowledged }
+        ledger.recordsSent(done.map { it.key })
+        if (done.size < batch.size) throw BridgeException(BridgeProblem.NOT_A_BRIDGE, "${client.base} acknowledged ${done.size} of ${batch.size} records")
+        val byStatus = answer.results.groupingBy { it.status }.eachCount()
+        log.i { "Sent ${batch.size} records: $byStatus" }
+        return byStatus["stored"] ?: 0
+    }
+
+    private suspend fun syncThumbnails(client: BridgeClient, info: BridgeInfo): Pair<Int, Int> {
+        val channel = info.channel(BridgeProtocol.PREVIEWS)
+        if (!syncImages() || channel == null || clock() < imagesNotBeforeMs) return 0 to 0
+        var received = 0
+        var sent = 0
+        try {
+            if (ledger.mark(BridgeProtocol.PREVIEWS)?.epoch != channel.epoch) ledger.begin(BridgeProtocol.PREVIEWS, channel.epoch, clock())
+            pullThumbnails(client) { received++ }
+            pushThumbnails(client, info, channel) { sent += it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            log.w(e) { "Thumbnails didn't sync; the records did" }
+            imagesNotBeforeMs = clock() + maxOf(IMAGES_PAUSE_MS, (e as? BridgeException)?.retryAfterMs ?: 0)
+        }
+        return received to sent
+    }
+
+    private suspend fun pullThumbnails(client: BridgeClient, onStored: () -> Unit) {
+        val now = clock()
+        val wanted = store.wantedBlobHashes(MAX_WANTED).filter { hash -> misses[hash]?.let { it.retryAtMs <= now } ?: true }
+        for (hash in wanted.take(limits.imagesPerSync)) {
+            if (freeBytes() < limits.minFreeBytes) return
+            val bytes = try {
+                ask { client.record(BridgeProtocol.PREVIEWS, hash, PreviewImage.MAX_BYTES) }
+            } catch (e: BridgeException) {
+                if (e.problem != BridgeProblem.TOO_LARGE) throw e
+                null
+            }
+            if (bytes == null || blobs.put(hash, bytes) == BlobStore.PutResult.REJECTED) {
+                val count = (misses[hash]?.count ?: 0) + 1
+                misses[hash] = Miss(count, now + MISS_WAITS_MS[minOf(count, MISS_WAITS_MS.size) - 1])
+                log.d { "The bridge has no usable thumbnail ${hash.take(12)} yet" }
+            } else {
+                misses.remove(hash)
+                ledger.imagesSent(listOf(hash))
+                onStored()
+            }
+        }
+    }
+
+    private suspend fun pushThumbnails(client: BridgeClient, info: BridgeInfo, channel: BridgeChannel, onSent: (Int) -> Unit) {
+        val maxRecords = limits.imageBatch.coerceIn(1, info.limits.maxPushRecords.coerceAtLeast(1))
+        val maxBytes = limits.batchBytes.coerceIn(1, (info.limits.maxRequestBytes / 2).coerceAtLeast(1))
+        val batch = LinkedHashMap<String, ByteArray>()
+
+        suspend fun flush(): Boolean {
+            if (batch.isEmpty()) return true
+            val answer = ask { client.push(BridgeProtocol.PREVIEWS, batch.values.toList()) }
+            if (answer.epoch != channel.epoch) return false
+            val acknowledged = answer.results.mapTo(HashSet()) { it.id }
+            ledger.imagesSent(batch.keys.filter { it in acknowledged })
+            onSent(answer.results.count { it.status == "stored" })
+            batch.clear()
+            return true
+        }
+
+        for (hash in ledger.unsentImages(limits.imagesPerSync)) {
+            if (ask { client.has(BridgeProtocol.PREVIEWS, hash) }) {
+                ledger.imagesSent(listOf(hash))
+                continue
+            }
+            val bytes = blobs.get(hash) ?: continue
+            if (bytes.size > channel.maxRecordBytes) {
+                ledger.imagesSent(listOf(hash))
+                continue
+            }
+            if (batch.size == maxRecords || (batch.isNotEmpty() && batch.values.sumOf { it.size.toLong() } + bytes.size > maxBytes)) {
+                if (!flush()) return
+            }
+            batch[hash] = bytes
+        }
+        flush()
+    }
+
+    private suspend fun <T> ask(request: () -> T): T {
+        repeat(SHORT_PAUSES) {
+            try {
+                return runInterruptible(Dispatchers.IO, request)
+            } catch (e: BridgeException) {
+                val pause = e.retryAfterMs
+                if (e.problem != BridgeProblem.BUSY || pause == null || pause > MAX_SHORT_PAUSE_MS) throw e
+                log.i { "${e.message}; waiting $pause ms" }
+                delay(pause)
+            }
+        }
+        return runInterruptible(Dispatchers.IO, request)
+    }
+
+    private companion object {
+        const val MAX_ROUNDS = 3
+        const val START_OVER_MS = 30L * 24 * 60 * 60_000
+        const val SHORT_PAUSES = 3
+        const val MAX_SHORT_PAUSE_MS = 5_000L
+        const val MAX_WANTED = 10_000
+        const val IMAGES_PAUSE_MS = 5 * 60_000L
+        val MISS_WAITS_MS = longArrayOf(60_000, 10 * 60_000, 60 * 60_000, 6 * 60 * 60_000)
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/bridge/HttpsBridgeTransport.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import com.github.kusl.meshnotes.core.AddressPolicy
+import com.github.kusl.meshnotes.core.AnswerTooLargeException
+import com.github.kusl.meshnotes.core.BridgeRequest
+import com.github.kusl.meshnotes.core.BridgeTransport
+import com.github.kusl.meshnotes.core.DnsResolver
+import com.github.kusl.meshnotes.core.HttpResult
+import com.github.kusl.meshnotes.core.SystemDns
+import com.github.kusl.meshnotes.core.UrlPolicy
+import com.github.kusl.meshnotes.preview.GuardedSslSocketFactory
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.SocketTimeoutException
+import java.net.URI
+import javax.net.ssl.HttpsURLConnection
+
+class HttpsBridgeTransport(
+    private val policy: AddressPolicy?,
+    private val dns: DnsResolver = SystemDns,
+    private val connectTimeoutMs: Int = 10_000,
+    private val readTimeoutMs: Int = 60_000,
+    private val answerTimeoutMs: Long = 180_000,
+    private val connect: ((URI) -> HttpURLConnection)? = null,
+) : BridgeTransport {
+    private val guarded by lazy { policy?.let { GuardedSslSocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory(), it) } }
+
+    override fun send(request: BridgeRequest): HttpResult {
+        val connection = (connect ?: ::open)(request.url)
+        var finished = false
+        try {
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = request.method
+            connection.connectTimeout = connectTimeoutMs
+            connection.readTimeout = readTimeoutMs
+            connection.useCaches = false
+            connection.setRequestProperty("Accept", request.accept)
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            if (request.method == "HEAD") connection.setRequestProperty("Accept-Encoding", "identity")
+            for ((name, value) in request.headers) connection.setRequestProperty(name, value)
+            request.body?.let { body ->
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body) }
+            }
+            val status = connection.responseCode
+            val headers = connection.headerFields.orEmpty().entries.mapNotNull { (name, values) -> name?.let { it to values?.lastOrNull().orEmpty() } }.toMap()
+            val stream: InputStream? = if (status < 400) connection.inputStream else connection.errorStream
+            val body = stream?.use { if (status in 200..299) read(it, request.maxBytes, reject = true) else read(it, MAX_ERROR_BYTES, reject = false) }
+            finished = true
+            return HttpResult(status, headers, body ?: ByteArray(0))
+        } catch (e: RuntimeException) {
+            throw IOException("The connection failed: ${e.message ?: e.javaClass.simpleName}", e)
+        } finally {
+            if (!finished) connection.disconnect()
+        }
+    }
+
+    private fun open(url: URI): HttpURLConnection {
+        if (policy != null) {
+            UrlPolicy.check(url)
+            UrlPolicy.resolveAllowed(url.host, dns, policy)
+        }
+        val connection = (if (policy != null) url.toURL().openConnection(Proxy.NO_PROXY) else url.toURL().openConnection()) as? HttpsURLConnection
+            ?: throw IOException("Only https:// is used")
+        guarded?.let { connection.sslSocketFactory = it }
+        return connection
+    }
+
+    private fun read(input: InputStream, maxBytes: Int, reject: Boolean): ByteArray {
+        val deadline = System.nanoTime() + answerTimeoutMs * 1_000_000
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) return out.toByteArray()
+            out.write(buffer, 0, n)
+            if (out.size() > maxBytes) {
+                if (reject) throw AnswerTooLargeException(maxBytes)
+                return out.toByteArray().copyOf(maxBytes)
+            }
+            if (System.nanoTime() > deadline) throw SocketTimeoutException("The answer took too long")
+        }
+    }
+
+    private companion object {
+        const val USER_AGENT = "MeshNotes (+https://github.com/kusl/mesh-notes)"
+        const val MAX_ERROR_BYTES = 16 * 1024
     }
 }
 
@@ -2143,6 +3134,301 @@ class SnapshotCapturer(private val context: Context) {
 
     private companion object {
         const val MAX_LAST_KNOWN_AGE_MS = 10 * 60 * 1000L
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/core/Bridge.kt <==
+package com.github.kusl.meshnotes.core
+
+import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URLEncoder
+import java.util.Base64
+import java.util.Locale
+import kotlin.random.Random
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+enum class BridgeProblem(val calm: String) {
+    NO_ADDRESS("The server's address isn't known yet."),
+    AWAY("The server can't be reached right now."),
+    BUSY("The server asked for a pause."),
+    NOT_A_BRIDGE("There is no bridge at this address."),
+    CHANNEL_CLOSED("The server isn't taking Mesh Notes at the moment."),
+    REFUSED("The server refused the request."),
+    TOO_LARGE("The server's answer was too large."),
+    STORAGE_LOW("This phone is almost out of storage."),
+    FAILED("Something went wrong on this phone."),
+}
+
+class BridgeException(
+    val problem: BridgeProblem,
+    message: String,
+    val retryAfterMs: Long? = null,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+@Serializable
+data class BridgeInfo(
+    val protocol: String,
+    val version: Int,
+    val server: String = "",
+    val limits: BridgeLimits = BridgeLimits(),
+    val channels: List<BridgeChannel> = emptyList(),
+) {
+    fun channel(name: String): BridgeChannel? = channels.firstOrNull { it.app == BridgeProtocol.APP && it.channel == name }
+}
+
+@Serializable
+data class BridgeLimits(
+    val maxRequestBytes: Long = 16L * 1024 * 1024,
+    val maxPushRecords: Int = 500,
+    val maxPullRecords: Int = 500,
+)
+
+@Serializable
+data class BridgeChannel(
+    val app: String,
+    val channel: String,
+    val epoch: String,
+    val cursor: String,
+    val records: Long = 0,
+    val maxRecordBytes: Long,
+)
+
+@Serializable
+data class BridgePage(
+    val epoch: String,
+    val reset: Boolean = false,
+    val records: List<BridgeItem>,
+    val cursor: String,
+    val more: Boolean,
+)
+
+@Serializable
+data class BridgeItem(val id: String, val data: String)
+
+@Serializable
+data class BridgePush(val records: List<String>)
+
+@Serializable
+data class BridgePushAnswer(val epoch: String, val results: List<BridgePushResult>)
+
+@Serializable
+data class BridgePushResult(val id: String, val status: String)
+
+@Serializable
+private data class BridgeError(val error: String, val message: String = "")
+
+object BridgeProtocol {
+    const val PROTOCOL = "opaque-record-bridge"
+    const val VERSION = 1
+    const val APP = "mesh-notes"
+    const val RECORDS = "records"
+    const val PREVIEWS = "previews"
+    const val PATH_INFO = "/bridge/v1"
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun recordsPath(channel: String): String = "$PATH_INFO/$APP/$channel/records"
+
+    fun recordPath(channel: String, id: String): String = "${recordsPath(channel)}/$id"
+
+    fun pullPath(channel: String, cursor: String?, limit: Int): String =
+        "${recordsPath(channel)}?limit=$limit" + if (cursor.isNullOrEmpty()) "" else "&after=" + URLEncoder.encode(cursor, "UTF-8")
+
+    fun idOf(record: ByteArray): String = Hex.encode(Hashes.sha256(record))
+
+    fun encodeData(record: ByteArray): String = Base64.getEncoder().encodeToString(record)
+
+    fun decodeData(text: String): ByteArray? {
+        if (text.length % 4 != 0) return null
+        return try {
+            Base64.getDecoder().decode(text)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    fun intactData(item: BridgeItem): ByteArray? = decodeData(item.data)?.takeIf { it.isNotEmpty() && idOf(it) == item.id }
+
+    fun parseInfo(body: ByteArray): BridgeInfo = parse(BridgeInfo.serializer(), body)
+
+    fun parsePage(body: ByteArray): BridgePage = parse(BridgePage.serializer(), body)
+
+    fun parsePushAnswer(body: ByteArray): BridgePushAnswer = parse(BridgePushAnswer.serializer(), body)
+
+    fun encodePush(records: List<ByteArray>): ByteArray =
+        json.encodeToString(BridgePush.serializer(), BridgePush(records.map(::encodeData))).encodeToByteArray()
+
+    fun errorCode(body: ByteArray): String? = try {
+        json.decodeFromString(BridgeError.serializer(), body.decodeToString()).error
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    fun homepage(body: ByteArray): String? {
+        val repository = try {
+            json.parseToJsonElement(body.decodeToString()) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: throw BridgeException(BridgeProblem.NO_ADDRESS, "GitHub's answer isn't a JSON object")
+        val field = repository["homepage"] as? JsonPrimitive ?: return null
+        return field.content.trim().takeIf { field.isString && it.isNotEmpty() }
+    }
+
+    private fun <T> parse(serializer: KSerializer<T>, body: ByteArray): T = try {
+        json.decodeFromString(serializer, body.decodeToString())
+    } catch (e: IllegalArgumentException) {
+        throw BridgeException(BridgeProblem.NOT_A_BRIDGE, "The answer isn't what a bridge sends (${body.size} bytes)", cause = e)
+    }
+}
+
+object BridgeAddress {
+    fun custom(input: String): URI {
+        val text = input.trim()
+        require(text.isNotEmpty()) { "Enter the server's address." }
+        val uri = parse(if ("://" in text) text else "https://$text")
+        require("https".equals(uri.scheme, ignoreCase = true)) { "The address must start with https://." }
+        return origin(uri)
+    }
+
+    fun discovered(homepage: String): URI {
+        val uri = parse(homepage.trim())
+        try {
+            UrlPolicy.check(uri)
+        } catch (e: FetchException) {
+            throw IllegalArgumentException(e.message, e)
+        }
+        return origin(uri)
+    }
+
+    private fun parse(text: String): URI = try {
+        URI(text)
+    } catch (e: URISyntaxException) {
+        throw IllegalArgumentException("That isn't a valid address.", e)
+    }
+
+    private fun origin(uri: URI): URI {
+        val host = uri.host
+        require(!host.isNullOrEmpty()) { "That isn't a valid address." }
+        require(uri.rawUserInfo == null) { "An address with a user name or password isn't accepted." }
+        require(uri.port == -1 || uri.port in 1..65_535) { "That port doesn't exist." }
+        return URI("https", null, host.lowercase(Locale.ROOT), if (uri.port == 443) -1 else uri.port, null, null, null)
+    }
+}
+
+object BridgeBackoff {
+    private const val MINUTE = 60_000L
+    private val STEPS = longArrayOf(MINUTE, 5 * MINUTE, 30 * MINUTE, 120 * MINUTE)
+    private const val SPREAD = 0.2
+
+    fun delayMs(failures: Int, retryAfterMs: Long?, random: Random = Random.Default): Long {
+        val step = STEPS[(failures - 1).coerceIn(STEPS.indices)]
+        val spread = step + (step * SPREAD * random.nextDouble()).toLong()
+        return maxOf(spread, retryAfterMs ?: 0)
+    }
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/core/BridgeClient.kt <==
+package com.github.kusl.meshnotes.core
+
+import java.io.IOException
+import java.net.URI
+
+class BridgeRequest(
+    val method: String,
+    val url: URI,
+    val maxBytes: Int,
+    val accept: String = "application/json",
+    val body: ByteArray? = null,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+class AnswerTooLargeException(maxBytes: Int) : IOException("The answer is over $maxBytes bytes")
+
+fun interface BridgeTransport {
+    fun send(request: BridgeRequest): HttpResult
+}
+
+class BridgeClient(val base: URI, private val transport: BridgeTransport) {
+    private val log = Logger("BridgeClient")
+
+    fun info(): BridgeInfo {
+        val response = send("GET", BridgeProtocol.PATH_INFO, MAX_INFO_BYTES)
+        if (response.status == 404) throw BridgeException(BridgeProblem.NOT_A_BRIDGE, "$base has no bridge")
+        val info = BridgeProtocol.parseInfo(accepted(response).body)
+        if (info.protocol != BridgeProtocol.PROTOCOL || info.version != BridgeProtocol.VERSION) {
+            throw BridgeException(BridgeProblem.NOT_A_BRIDGE, "$base speaks ${info.protocol.take(40)} ${info.version}, not ${BridgeProtocol.PROTOCOL} ${BridgeProtocol.VERSION}")
+        }
+        return info
+    }
+
+    fun pull(channel: String, cursor: String?, limit: Int): BridgePage =
+        BridgeProtocol.parsePage(accepted(send("GET", BridgeProtocol.pullPath(channel, cursor, limit), MAX_PAGE_BYTES)).body)
+
+    fun push(channel: String, records: List<ByteArray>): BridgePushAnswer {
+        val body = BridgeProtocol.encodePush(records)
+        return BridgeProtocol.parsePushAnswer(accepted(send("POST", BridgeProtocol.recordsPath(channel), MAX_INFO_BYTES, body)).body)
+    }
+
+    fun record(channel: String, id: String, maxBytes: Int): ByteArray? {
+        val response = send("GET", BridgeProtocol.recordPath(channel, id), maxBytes, accept = "application/octet-stream", quiet = true)
+        if (response.status == 404 && BridgeProtocol.errorCode(response.body) == UNKNOWN_RECORD) return null
+        return accepted(response).body
+    }
+
+    fun has(channel: String, id: String): Boolean {
+        val response = send("HEAD", BridgeProtocol.recordPath(channel, id), MAX_INFO_BYTES, quiet = true)
+        if (response.status == 404) return false
+        accepted(response)
+        return true
+    }
+
+    private fun send(method: String, path: String, maxBytes: Int, body: ByteArray? = null, accept: String = "application/json", quiet: Boolean = false): HttpResult {
+        val started = System.nanoTime()
+        val level = if (quiet) LogLevel.DEBUG else LogLevel.INFO
+        try {
+            val response = transport.send(BridgeRequest(method, URI(base.toString() + path), maxBytes, accept, body))
+            log.at(level, null) { "$method $path: ${response.status}, sent ${body?.size ?: 0}, got ${response.body.size} bytes in ${elapsed(started)} ms" }
+            return response
+        } catch (e: AnswerTooLargeException) {
+            throw BridgeException(BridgeProblem.TOO_LARGE, "$method $path: ${e.message}", cause = e)
+        } catch (e: IOException) {
+            throw BridgeException(BridgeProblem.AWAY, "$method $base$path failed after ${elapsed(started)} ms: ${e.message ?: e.javaClass.simpleName}", cause = e)
+        }
+    }
+
+    private fun accepted(response: HttpResult): HttpResult {
+        val status = response.status
+        if (status in 200..299) return response
+        val code = BridgeProtocol.errorCode(response.body)
+        val said = "$base answered HTTP $status${code?.let { " ($it)" } ?: ""}"
+        val retryAfter = response.headers["retry-after"]?.trim()?.toLongOrNull()?.coerceIn(0, MAX_RETRY_AFTER_SECONDS)?.times(1_000)
+        throw when {
+            status == 429 -> BridgeException(BridgeProblem.BUSY, said, retryAfter ?: DEFAULT_RETRY_AFTER_MS)
+            status == 503 && retryAfter != null -> BridgeException(BridgeProblem.BUSY, said, retryAfter)
+            status == 413 -> BridgeException(BridgeProblem.TOO_LARGE, said)
+            status == 404 && code == UNKNOWN_CHANNEL -> BridgeException(BridgeProblem.CHANNEL_CLOSED, said)
+            status == 404 || status in 300..399 -> BridgeException(BridgeProblem.NOT_A_BRIDGE, said + (response.location?.let { ", pointing to ${it.take(200)}" } ?: ""))
+            status >= 500 -> BridgeException(BridgeProblem.AWAY, said)
+            else -> BridgeException(BridgeProblem.REFUSED, said)
+        }
+    }
+
+    private fun elapsed(started: Long) = (System.nanoTime() - started) / 1_000_000
+
+    companion object {
+        const val MAX_INFO_BYTES = 512 * 1024
+        const val MAX_PAGE_BYTES = 8 * 1024 * 1024
+        private const val UNKNOWN_RECORD = "unknown_record"
+        private const val UNKNOWN_CHANNEL = "unknown_channel"
+        private const val MAX_RETRY_AFTER_SECONDS = 86_400L
+        private const val DEFAULT_RETRY_AFTER_MS = 60_000L
     }
 }
 
@@ -5132,6 +6418,166 @@ class BlobStore(
     }
 }
 
+==> app/src/main/java/com/github/kusl/meshnotes/data/BridgeLedger.kt <==
+package com.github.kusl.meshnotes.data
+
+import android.database.sqlite.SQLiteDatabase
+import com.github.kusl.meshnotes.core.AuthorKey
+import com.github.kusl.meshnotes.core.BridgeProtocol
+import com.github.kusl.meshnotes.core.RecordKey
+import com.github.kusl.meshnotes.core.Records
+import com.github.kusl.meshnotes.core.SignedRecord
+import com.github.kusl.meshnotes.core.Uuid7
+
+data class BridgeMark(val epoch: String, val cursor: String, val startedAtMs: Long)
+
+class BridgeLedger(private val store: NoteStore) {
+
+    suspend fun mark(channel: String): BridgeMark? = store.read { db ->
+        db.rawQuery("SELECT epoch, cursor, started_at_ms FROM bridge_channels WHERE name = ?", arrayOf(channel)).use { c ->
+            if (c.moveToFirst()) BridgeMark(c.getString(0), c.getString(1), c.getLong(2)) else null
+        }
+    }
+
+    suspend fun begin(channel: String, epoch: String, nowMs: Long) {
+        store.write { db ->
+            db.execSQL(if (channel == BridgeProtocol.PREVIEWS) "DELETE FROM bridge_sent_images" else "DELETE FROM bridge_sent")
+            db.compileStatement("INSERT OR REPLACE INTO bridge_channels (name, epoch, cursor, started_at_ms) VALUES (?, ?, '', ?)").use {
+                it.bindString(1, channel)
+                it.bindString(2, epoch)
+                it.bindLong(3, nowMs)
+                it.executeInsert()
+            }
+        }
+    }
+
+    suspend fun rewind(channel: String, nowMs: Long) {
+        store.write { db ->
+            db.compileStatement("UPDATE bridge_channels SET cursor = '', started_at_ms = ? WHERE name = ?").use {
+                it.bindLong(1, nowMs)
+                it.bindString(2, channel)
+                it.executeUpdateDelete()
+            }
+        }
+    }
+
+    suspend fun pageStored(epoch: String, cursor: String, records: List<SignedRecord>) {
+        store.write { db ->
+            for (record in records) markIfHeld(db, record)
+            db.compileStatement("UPDATE bridge_channels SET cursor = ? WHERE name = ? AND epoch = ?").use {
+                it.bindString(1, cursor)
+                it.bindString(2, BridgeProtocol.RECORDS)
+                it.bindString(3, epoch)
+                it.executeUpdateDelete()
+            }
+        }
+    }
+
+    suspend fun recordsSent(keys: List<RecordKey>) {
+        store.write { db ->
+            db.compileStatement("INSERT OR IGNORE INTO bridge_sent (type_code, author, uuid_hi, uuid_lo) VALUES (?, ?, ?, ?)").use {
+                for (key in keys) {
+                    it.bindLong(1, key.typeCode.toLong())
+                    it.bindBlob(2, key.author.bytes())
+                    it.bindLong(3, key.uuid.msb)
+                    it.bindLong(4, key.uuid.lsb)
+                    it.executeUpdateDelete()
+                }
+            }
+        }
+    }
+
+    suspend fun imagesSent(hashes: List<String>) {
+        store.write { db ->
+            db.compileStatement("INSERT OR IGNORE INTO bridge_sent_images (sha256) VALUES (?)").use {
+                for (hash in hashes) {
+                    it.bindString(1, hash)
+                    it.executeUpdateDelete()
+                }
+            }
+        }
+    }
+
+    suspend fun unsent(me: AuthorKey?, limit: Int): List<RecordKey> = store.read { db ->
+        val mineFirst = if (me == null) "" else "r.author <> X'${me.hex}', "
+        db.rawQuery("SELECT r.type_code, r.author, r.uuid_hi, r.uuid_lo $UNSENT ORDER BY ${mineFirst}r.uuid_hi, r.uuid_lo LIMIT $limit", null).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(runCatching { RecordKey(c.getInt(0), AuthorKey.of(c.getBlob(1)), Uuid7(c.getLong(2), c.getLong(3))) }.getOrNull() ?: continue)
+                }
+            }
+        }
+    }
+
+    suspend fun unsentCount(): Long = store.read { db ->
+        db.rawQuery("SELECT COUNT(*) $UNSENT", null).use { if (it.moveToFirst()) it.getLong(0) else 0 }
+    }
+
+    suspend fun unsentImages(limit: Int): List<String> = store.read { db ->
+        db.rawQuery(
+            "SELECT sha256 FROM image_blobs WHERE cached = 1 AND sha256 NOT IN (SELECT sha256 FROM bridge_sent_images) " +
+                "ORDER BY last_accessed_at_ms DESC, sha256 LIMIT $limit",
+            null,
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    }
+
+    suspend fun get(name: String): String? = store.read { db ->
+        db.rawQuery("SELECT value FROM bridge_state WHERE name = ?", arrayOf(name)).use { if (it.moveToFirst()) it.getString(0) else null }
+    }
+
+    suspend fun put(vararg values: Pair<String, String?>) {
+        store.write { db ->
+            for ((name, value) in values) {
+                if (value == null) {
+                    db.compileStatement("DELETE FROM bridge_state WHERE name = ?").use {
+                        it.bindString(1, name)
+                        it.executeUpdateDelete()
+                    }
+                } else {
+                    db.compileStatement("INSERT OR REPLACE INTO bridge_state (name, value) VALUES (?, ?)").use {
+                        it.bindString(1, name)
+                        it.bindString(2, value)
+                        it.executeInsert()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun markIfHeld(db: SQLiteDatabase, record: SignedRecord) {
+        val key = Records.decodeUnverified(record).key
+        val table = NoteStore.TABLES.firstOrNull { it.second == key.knownType }?.first
+        val source = if (table != null) "$table WHERE" else "unknown_records WHERE type_code = ${key.typeCode} AND"
+        db.compileStatement(
+            "INSERT OR IGNORE INTO bridge_sent (type_code, author, uuid_hi, uuid_lo) SELECT ${key.typeCode}, author, uuid_hi, uuid_lo FROM $source " +
+                "author = ? AND uuid_hi = ? AND uuid_lo = ? AND payload = ? AND signature = ?",
+        ).use {
+            it.bindBlob(1, key.author.bytes())
+            it.bindLong(2, key.uuid.msb)
+            it.bindLong(3, key.uuid.lsb)
+            it.bindBlob(4, record.payload)
+            it.bindBlob(5, record.signature)
+            it.executeUpdateDelete()
+        }
+    }
+
+    companion object {
+        const val ADDRESS = "address"
+        const val FOUND = "found"
+        const val ETAG = "etag"
+        const val LOOKED_AT = "looked_at_ms"
+        const val LAST_SYNC = "last_sync_ms"
+
+        private val UNSENT = run {
+            val known = NoteStore.TABLES.joinToString(" UNION ALL ") { (table, type) ->
+                "SELECT ${type.code} AS type_code, author, uuid_hi, uuid_lo FROM $table"
+            }
+            "FROM ($known UNION ALL SELECT type_code, author, uuid_hi, uuid_lo FROM unknown_records) AS r WHERE NOT EXISTS " +
+                "(SELECT 1 FROM bridge_sent AS s WHERE s.type_code = r.type_code AND s.author = r.author AND s.uuid_hi = r.uuid_hi AND s.uuid_lo = r.uuid_lo)"
+        }
+    }
+}
+
 ==> app/src/main/java/com/github/kusl/meshnotes/data/NoteStore.kt <==
 package com.github.kusl.meshnotes.data
 
@@ -5168,6 +6614,7 @@ enum class Origin(val code: Int, val label: String) {
     WRITTEN_HERE(0, "Written on this phone"),
     MESH(1, "Received over the mesh"),
     IMPORTED(2, "Imported from a bundle"),
+    BRIDGE(3, "Received over the internet bridge"),
     ;
 
     companion object {
@@ -5238,7 +6685,8 @@ data class WeatherJob(val target: RecordKey, val latitude: Double, val longitude
  * Every record this phone has written or received, forever, in a private SQLite database
  * (`notes.db`): notes, weather annotations, link previews, preview removals, and records of types
  * this version doesn't know (kept byte for byte to relay). Records are append-only: there is no
- * update and no delete. Version 2 added the preview tables without touching version 1's.
+ * update and no delete. Version 2 added the preview tables and version 3 the bridge's
+ * bookkeeping ([BridgeLedger]), without touching what was there.
  *
  * Normalized so that columns are rarely null: the signed payload is the source of truth, and
  * `notes`, `note_sensors` and `weather_annotations` hold what the screens query. Writes go
@@ -5346,13 +6794,18 @@ class NoteStore(
         )
         db.execSQL("CREATE TABLE author_aliases (author BLOB PRIMARY KEY NOT NULL, nickname TEXT NOT NULL)")
         createVersion2(db)
+        createVersion3(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Additive only: every version 1 table and row stays exactly as it was.
+        // Additive only: every existing table and row stays exactly as it was.
         if (oldVersion < 2) {
             log.i { "Upgrading the notes database from $oldVersion to 2: adding link preview tables" }
             createVersion2(db)
+        }
+        if (oldVersion < 3) {
+            log.i { "Upgrading the notes database from $oldVersion to 3: adding bridge tables" }
+            createVersion3(db)
         }
     }
 
@@ -5438,6 +6891,44 @@ class NoteStore(
             )
             """.trimIndent(),
         )
+    }
+
+    private fun createVersion3(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bridge_channels (
+                name TEXT PRIMARY KEY NOT NULL,
+                epoch TEXT NOT NULL,
+                cursor TEXT NOT NULL,
+                started_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS bridge_sent (
+                type_code INTEGER NOT NULL,
+                author BLOB NOT NULL,
+                uuid_hi INTEGER NOT NULL,
+                uuid_lo INTEGER NOT NULL,
+                PRIMARY KEY (type_code, author, uuid_hi, uuid_lo)
+            ) WITHOUT ROWID
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS bridge_sent_images (sha256 TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bridge_state (name TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
+    }
+
+    internal suspend fun <T> read(block: (SQLiteDatabase) -> T): T = withContext(Dispatchers.IO) { block(readableDatabase) }
+
+    internal suspend fun <T> write(block: (SQLiteDatabase) -> T): T = withContext(writer) {
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            block(db).also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** Loads the nicknames. Call once at start-up. */
@@ -6091,12 +7582,12 @@ class NoteStore(
         const val NAME = "notes.db"
         const val PAGE = 50
         const val MAX_NICKNAME = 40
-        const val VERSION = 2
+        const val VERSION = 3
         const val MAX_UNKNOWN_RECORDS = 5_000L
         const val MAX_UNKNOWN_BYTES = 16L * 1024 * 1024
 
         /** Tables of the known record types, keyed the same way: (author, uuid_hi, uuid_lo). */
-        private val TABLES = listOf(
+        internal val TABLES = listOf(
             "notes" to RecordType.NOTE,
             "weather_annotations" to RecordType.WEATHER_ANNOTATION,
             "link_previews" to RecordType.LINK_PREVIEW,
@@ -6188,6 +7679,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -6196,8 +7688,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * Every property has a default, so files written by older versions keep loading. Sound, haptics
- * and the Open-Meteo lookup are on until turned off; sharing stays off until the user accepts
- * the warning about what is relayed.
+ * and the Open-Meteo lookup are on until turned off; sharing nearby and the internet bridge each
+ * stay off until the user accepts a warning about what is relayed.
  */
 @Serializable
 data class Settings(
@@ -6217,7 +7709,12 @@ data class Settings(
     val linkPreviews: Boolean = true,
     /** Download preview thumbnails from peers and keep them from imported bundles. */
     val syncPreviewImages: Boolean = true,
-)
+    val bridgeEnabled: Boolean = false,
+    val bridgeConsent: Boolean = false,
+    val bridgeCustomUrl: String = "",
+) {
+    val bridgeOn: Boolean get() = bridgeEnabled && bridgeConsent
+}
 
 /** Lenient on read so files from older and newer versions of the app keep loading. */
 internal val StoreJson = Json {
@@ -6260,6 +7757,8 @@ class SettingsRepository(context: Context, private val scope: CoroutineScope) {
 
     /** Starts with defaults for the moment before the file has been read. */
     val state: StateFlow<Settings> = store.data.stateIn(scope, SharingStarted.Eagerly, Settings())
+
+    suspend fun current(): Settings = store.data.first()
 
     fun edit(transform: (Settings) -> Settings) {
         scope.launch {
@@ -7446,7 +8945,7 @@ class RelayService : Service() {
             stopSelf()
             return
         }
-        container.mesh.setServiceRunning(true)
+        container.setRelayRunning(true)
         log.i { "Foreground relay on" }
         scope.launch {
             container.mesh.state.map { Triple(it.running, it.peers.size, it.received + it.sent) }.distinctUntilChanged().collect {
@@ -7465,7 +8964,7 @@ class RelayService : Service() {
     }
 
     override fun onDestroy() {
-        container.mesh.setServiceRunning(false)
+        container.setRelayRunning(false)
         scope.cancel()
         log.i { "Foreground relay off" }
         super.onDestroy()
@@ -8856,6 +10355,15 @@ object Format {
             s < 3_600 -> "${(s + 30) / 60} min ago"
             s < 86_400 -> "${s / 3_600} h ago"
             else -> "${s / 86_400} d ago"
+        }
+    }
+
+    fun until(millis: Long, now: Long = System.currentTimeMillis()): String {
+        val s = (millis - now) / 1000
+        return when {
+            s < 45 -> "in a moment"
+            s < 3_600 -> "in ${(s + 30) / 60} min"
+            else -> "in ${(s + 1_800) / 3_600} h"
         }
     }
 
@@ -10435,7 +11943,12 @@ fun NoteCard(item: FeedItem, isMe: Boolean, nickname: String?, onOpen: () -> Uni
                 }
                 Pill("${body.capturedCount} captured", Palette.violet, icon = R.drawable.ic_sensors)
                 if (body.location.captured) Pill("Located", Palette.coral, icon = R.drawable.ic_location_on)
-                if (item.origin != Origin.WRITTEN_HERE) Pill(if (item.origin == Origin.MESH) "Via mesh" else "Imported", Palette.sun, icon = R.drawable.ic_hub)
+                when (item.origin) {
+                    Origin.WRITTEN_HERE -> null
+                    Origin.MESH -> "Via mesh"
+                    Origin.IMPORTED -> "Imported"
+                    Origin.BRIDGE -> "Via bridge"
+                }?.let { Pill(it, Palette.sun, icon = R.drawable.ic_hub) }
             }
         }
     }
@@ -10453,7 +11966,7 @@ private fun EmptyFeed(state: FeedState, onCompose: () -> Unit) {
                 state.search.isNotBlank() -> "No notes match \"${state.search}\"."
                 state.filter == AuthorFilter.Mine -> "You haven't written a note yet."
                 state.filter is AuthorFilter.Selected -> "No notes from those authors."
-                else -> "No notes yet. Write one, or turn on sharing to receive notes from phones nearby."
+                else -> "No notes yet. Write one, or turn on sharing in Mesh to receive notes from other phones."
             },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -10492,6 +12005,237 @@ private fun AuthorPicker(
         },
         confirmButton = { TextButton(onClick = { onApply(chosen) }) { Text("Show") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+==> app/src/main/java/com/github/kusl/meshnotes/ui/mesh/BridgeCard.kt <==
+package com.github.kusl.meshnotes.ui.mesh
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.github.kusl.meshnotes.bridge.BridgeController
+import com.github.kusl.meshnotes.bridge.BridgeSource
+import com.github.kusl.meshnotes.bridge.BridgeState
+import com.github.kusl.meshnotes.core.BridgeAddress
+import com.github.kusl.meshnotes.core.CaptureStatus
+import com.github.kusl.meshnotes.data.Settings
+import com.github.kusl.meshnotes.ui.Format
+import com.github.kusl.meshnotes.ui.components.Pill
+import com.github.kusl.meshnotes.ui.components.SectionCard
+import com.github.kusl.meshnotes.ui.components.SwitchRow
+import com.github.kusl.meshnotes.ui.theme.Palette
+import kotlinx.coroutines.delay
+
+const val BRIDGE_WARNING =
+    "Every note carries its author's GPS location, the exact time, readings from the phone's sensors, battery and network, and the author's public key. " +
+        "With the bridge on, your notes and the notes you received from others are sent to a server on the internet, where anyone can read them. " +
+        "Phones running Mesh Notes anywhere pick them up from there. What has been sent can't be taken back. " +
+        "It uses any connection, mobile data included, and may finish sending while the app is closed. You can turn it off at any time."
+
+enum class BridgePhase(val label: String, val color: Color) {
+    OFF("Off", Palette.status(CaptureStatus.NOT_ASKED)),
+    OFFLINE("Offline", Palette.status(CaptureStatus.NOT_ASKED)),
+    SYNCING("Syncing", Palette.sky),
+    WAITING("Waiting", Palette.sun),
+    CURRENT("Synced", Palette.teal),
+    STARTING("Starting", Palette.sky),
+}
+
+fun bridgePhase(settings: Settings, bridge: BridgeState): BridgePhase = when {
+    !settings.bridgeOn -> BridgePhase.OFF
+    bridge.syncing -> BridgePhase.SYNCING
+    !bridge.online -> BridgePhase.OFFLINE
+    bridge.problem != null -> BridgePhase.WAITING
+    bridge.lastSyncMs != null -> BridgePhase.CURRENT
+    else -> BridgePhase.STARTING
+}
+
+fun bridgeLine(settings: Settings, bridge: BridgeState, now: Long): String {
+    val last = bridge.lastSyncMs?.let { "last synced ${Format.ago(it, now)}" }
+    return when (bridgePhase(settings, bridge)) {
+        BridgePhase.OFF -> if (settings.bridgeConsent) "Nothing is sent or fetched" else "You'll see what this means before anything is sent"
+        BridgePhase.OFFLINE -> listOfNotNull("It continues when there is a network", last).joinToString("; ")
+        BridgePhase.SYNCING -> "Swapping notes with the server"
+        BridgePhase.WAITING -> bridge.problem?.calm.orEmpty() + bridge.retryAtMs?.let { " Next try ${Format.until(it, now)}" }.orEmpty() + last?.let { "; $it" }.orEmpty()
+        BridgePhase.CURRENT -> last.orEmpty().replaceFirstChar { it.uppercase() }
+        BridgePhase.STARTING -> "Looking for the server"
+    }
+}
+
+@Composable
+fun BridgeRoute(settings: Settings, controller: BridgeController, bridge: BridgeState, edit: ((Settings) -> Settings) -> Unit) {
+    var askConsent by rememberSaveable { mutableStateOf(false) }
+    var editAddress by rememberSaveable { mutableStateOf(false) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(bridge) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
+    BridgeCard(
+        settings = settings,
+        bridge = bridge,
+        now = now,
+        onBridge = { on ->
+            when {
+                !on -> edit { it.copy(bridgeEnabled = false) }
+                !settings.bridgeConsent -> askConsent = true
+                else -> edit { it.copy(bridgeEnabled = true) }
+            }
+        },
+        onSyncNow = controller::syncNow,
+        onFindServer = controller::findServer,
+        onChooseServer = { editAddress = true },
+    )
+    if (askConsent) {
+        BridgeConsentDialog(
+            onAccept = {
+                askConsent = false
+                edit { it.copy(bridgeEnabled = true, bridgeConsent = true) }
+            },
+            onDecline = { askConsent = false },
+        )
+    }
+    if (editAddress) {
+        BridgeAddressDialog(
+            current = settings.bridgeCustomUrl,
+            onSave = { address ->
+                editAddress = false
+                edit { it.copy(bridgeCustomUrl = address) }
+            },
+            onDismiss = { editAddress = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BridgeCard(
+    settings: Settings,
+    bridge: BridgeState,
+    now: Long,
+    onBridge: (Boolean) -> Unit,
+    onSyncNow: () -> Unit,
+    onFindServer: () -> Unit,
+    onChooseServer: () -> Unit,
+) {
+    SectionCard(title = "Internet bridge") {
+        SwitchRow(
+            "Sync over the internet",
+            "Swap notes with phones that are never nearby, through a public server. Works with or without sharing nearby.",
+            settings.bridgeOn,
+            onBridge,
+        )
+        val phase = bridgePhase(settings, bridge)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(phase.label, phase.color)
+            Text(bridgeLine(settings, bridge, now), style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        if (settings.bridgeOn) {
+            val waiting = if (bridge.waiting > 0) " · ${bridge.waiting} waiting" else ""
+            Text("${bridge.received} received · ${bridge.sent} sent$waiting", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val custom = settings.bridgeCustomUrl.isNotBlank()
+        val address = if (custom) settings.bridgeCustomUrl else bridge.address?.takeIf { bridge.source == BridgeSource.DISCOVERED }
+        Text(
+            when {
+                custom -> "Your server: $address"
+                address != null -> "Default server: $address"
+                else -> "Default server, found through github.com/kusl/myblazorplayground"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (settings.bridgeOn) {
+                TextButton(onClick = onSyncNow, enabled = !bridge.syncing) { Text("Sync now") }
+                if (!custom) TextButton(onClick = onFindServer, enabled = !bridge.syncing) { Text("Find the server again") }
+            }
+            TextButton(onClick = onChooseServer) { Text("Choose a server") }
+        }
+    }
+}
+
+@Composable
+fun BridgeConsentDialog(onAccept: () -> Unit, onDecline: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDecline,
+        title = { Text("Publish notes on the internet?") },
+        text = { Text(BRIDGE_WARNING, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { Button(onClick = onAccept) { Text("I understand, turn on") } },
+        dismissButton = { TextButton(onClick = onDecline) { Text("Not now") } },
+    )
+}
+
+@Composable
+fun BridgeAddressDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var address by rememberSaveable { mutableStateOf(current) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose a server") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Any server that runs the same bridge works. Notes go there instead of to the default server.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = {
+                        address = it.take(200)
+                        error = null
+                    },
+                    label = { Text("Address (https://…)") },
+                    singleLine = true,
+                    isError = error != null,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    try {
+                        onSave(BridgeAddress.custom(address).toString())
+                    } catch (e: IllegalArgumentException) {
+                        error = e.message
+                    }
+                },
+            ) { Text("Use this server") }
+        },
+        dismissButton = {
+            Row {
+                if (current.isNotBlank()) TextButton(onClick = { onSave("") }) { Text("Use the default") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }
 
@@ -10562,7 +12306,7 @@ import kotlinx.coroutines.launch
 const val SHARING_WARNING =
     "Every note you write carries your GPS location, the time, and readings from your phone's sensors, battery and network. " +
         "With sharing on, your notes and everyone else's are passed openly to and through the phones of strangers nearby, " +
-        "who can keep and pass them on. Notes can never be edited or deleted, here or anywhere they have reached."
+        "who can keep them, pass them on and publish them on the internet. Notes can never be edited or deleted, here or anywhere they have reached."
 
 @Composable
 fun MeshRoute(container: AppContainer) {
@@ -10570,6 +12314,7 @@ fun MeshRoute(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val mesh by container.mesh.state.collectAsStateWithLifecycle()
+    val bridge by container.bridge.state.collectAsStateWithLifecycle()
     val changes by container.store.changes.collectAsStateWithLifecycle()
     var counts by remember { mutableStateOf<StoreCounts?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -10650,6 +12395,7 @@ fun MeshRoute(container: AppContainer) {
                 else -> container.sharing.importText(text, "the clipboard")
             }
         },
+        bridge = { BridgeRoute(settings, container.bridge, bridge) { change -> container.settings.edit(change) } },
     )
     if (askConsent) {
         ConsentDialog(
@@ -10677,9 +12423,10 @@ fun MeshContent(
     onSaveAll: () -> Unit,
     onOpenFile: () -> Unit,
     onPaste: () -> Unit,
+    bridge: @Composable () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        ScreenTitle("Mesh", "Phones on the same Wi-Fi or hotspot swap notes automatically")
+        ScreenTitle("Mesh", "Swap notes nearby, and over the internet if you want")
         Column(Modifier.widthIn(max = 760.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionCard(title = "Sharing") {
                 SwitchRow(
@@ -10709,12 +12456,14 @@ fun MeshContent(
                 mesh.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
 
+            bridge()
+
             SectionCard(title = "Counters") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Counter("Notes here", counts?.notes)
                     Counter("Weather annotations", counts?.annotations)
-                    Counter("Received", mesh.received.toLong())
-                    Counter("Sent", mesh.sent.toLong())
+                    Counter("Received nearby", mesh.received.toLong())
+                    Counter("Sent nearby", mesh.sent.toLong())
                     Counter("Rejected", mesh.rejected.toLong())
                     Counter("Syncs", mesh.syncs.toLong())
                 }
@@ -11227,7 +12976,7 @@ private fun LogCard(container: AppContainer) {
     }
     SectionCard(title = "Recent log") {
         Text(
-            "Mesh Notes logs generously (it isn't a privacy-focused app): the last few hundred lines stay in memory for bug reports. Nothing is sent anywhere.",
+            "Mesh Notes logs generously (it isn't a privacy-focused app): the last two thousand lines stay in memory for bug reports. Nothing is sent anywhere.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -11269,7 +13018,7 @@ private fun AboutCard() {
         Text("Mesh Notes ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.titleSmall)
         Text(
             "Notes that capture where, when and in what conditions they were written, signed with Ed25519 and passed phone to phone. " +
-                "No accounts, no servers, no Google Play Services.",
+                "No accounts, no Google Play Services, and no server unless you turn on the internet bridge.",
             style = MaterialTheme.typography.bodySmall,
         )
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
@@ -11990,6 +13739,1373 @@ class WeatherQueue(
 <paths>
     <cache-path name="shared" path="shared/" />
 </paths>
+
+==> app/src/test/java/com/github/kusl/meshnotes/bridge/BridgeControllerTest.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import android.app.Application
+import com.github.kusl.meshnotes.core.BridgeClient
+import com.github.kusl.meshnotes.core.BridgeException
+import com.github.kusl.meshnotes.core.BridgeInfo
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.core.Fixtures
+import com.github.kusl.meshnotes.core.Fixtures.alice
+import com.github.kusl.meshnotes.core.Records
+import com.github.kusl.meshnotes.data.BridgeLedger
+import com.github.kusl.meshnotes.data.IngestResult
+import com.github.kusl.meshnotes.data.NoteStore
+import com.github.kusl.meshnotes.data.Origin
+import com.github.kusl.meshnotes.data.Settings
+import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class BridgeControllerTest {
+    private val on = Settings(bridgeEnabled = true, bridgeConsent = true)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val settings = MutableStateFlow(Settings())
+    private val opened = CopyOnWriteArrayList<Pair<String, Boolean>>()
+    private val runs = AtomicInteger()
+    private val jobs = AtomicInteger()
+    private val skipped = AtomicLong()
+    @Volatile private var online = true
+    @Volatile private var work: suspend () -> BridgeOutcome = { BridgeOutcome() }
+    private lateinit var store: NoteStore
+    private lateinit var ledger: BridgeLedger
+    private lateinit var controller: BridgeController
+
+    @Before
+    fun setUp() {
+        val app = RuntimeEnvironment.getApplication()
+        app.deleteDatabase("controller.db")
+        store = NoteStore(app, "controller.db")
+        ledger = BridgeLedger(store)
+        controller = BridgeController(
+            ledger = ledger,
+            settings = settings,
+            changes = store.changes,
+            open = { custom, again ->
+                opened += custom to again
+                BridgeServer(BridgeClient(URI(custom.ifBlank { "https://found.example" })) { error("unused") }, BridgeInfo("p", 1), if (custom.isBlank()) BridgeSource.DISCOVERED else BridgeSource.CUSTOM)
+            },
+            sync = {
+                runs.incrementAndGet()
+                work()
+            },
+            isOnline = { online },
+            scheduleJob = { jobs.incrementAndGet() },
+            scope = scope,
+            timing = BridgeController.Timing(settleMs = 20, newRecordsGapMs = 1),
+            uptime = { System.nanoTime() / 1_000_000 + skipped.get() },
+        )
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { scope.coroutineContext[kotlinx.coroutines.Job]!!.let { it.cancel(); it.join() } }
+        store.close()
+    }
+
+    private suspend fun eventually(what: String, condition: (BridgeState) -> Boolean) = try {
+        withTimeout(5_000) { while (!condition(controller.state.value)) delay(5) }
+    } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        throw AssertionError("$what never happened: ${controller.state.value}, $runs runs", e)
+    }
+
+    private suspend fun write(second: Long) = store.insert(listOf(Records.signNote(alice, Fixtures.id(second), Fixtures.bareBody("n"))), Origin.WRITTEN_HERE)
+
+    private suspend fun sendEverything(): BridgeOutcome {
+        val keys = ledger.unsent(null, 100)
+        ledger.recordsSent(keys)
+        return BridgeOutcome(sent = keys.size)
+    }
+
+    @Test
+    fun `nothing happens until the bridge is on and the notice accepted`() = runBlocking<Unit> {
+        controller.start()
+        controller.setVisible(true)
+        write(1)
+        controller.syncNow()
+        settings.value = Settings(bridgeEnabled = true)
+        delay(200)
+        assertEquals(0, runs.get() + opened.size)
+        controller.setVisible(false)
+        delay(100)
+        assertEquals(0, jobs.get())
+        settings.value = on
+        eventually("the first sync") { it.lastSyncMs != null }
+        assertEquals("" to false, opened.first())
+    }
+
+    @Test
+    fun `it syncs when turned on and shortly after a note is written`() = runBlocking<Unit> {
+        work = { sendEverything() }
+        settings.value = on
+        controller.start()
+        eventually("the first sync") { it.lastSyncMs != null && !it.syncing }
+        assertEquals("https://found.example" to BridgeSource.DISCOVERED, controller.state.value.let { it.address to it.source })
+        write(1)
+        eventually("the note leaving") { it.sent == 1 && it.waiting == 0L }
+        val before = runs.get()
+        delay(300)
+        assertEquals(before, runs.get())
+        assertEquals(controller.state.value.lastSyncMs.toString(), ledger.get(BridgeLedger.LAST_SYNC))
+    }
+
+    @Test
+    fun `a failure is quiet, backs off, and yields to a tap or a returning network`() = runBlocking<Unit> {
+        work = { throw BridgeException(BridgeProblem.AWAY, "gone") }
+        settings.value = on
+        controller.start()
+        controller.setVisible(true)
+        eventually("the failure") { it.problem == BridgeProblem.AWAY && !it.syncing }
+        assertTrue(controller.state.value.retryAtMs!! > System.currentTimeMillis() + 50_000)
+        controller.setVisible(true)
+        write(1)
+        delay(200)
+        assertEquals(1, runs.get())
+        controller.syncNow()
+        eventually("the tap") { runs.get() == 2 }
+        work = { sendEverything() }
+        controller.networkReturned()
+        eventually("the recovery") { it.problem == null && it.sent == 1 }
+        assertNull(controller.state.value.retryAtMs)
+    }
+
+    @Test
+    fun `a pause the server asked for holds even for a tap`() = runBlocking<Unit> {
+        work = { throw BridgeException(BridgeProblem.BUSY, "later", retryAfterMs = 600_000) }
+        settings.value = on
+        controller.start()
+        eventually("the pause") { it.problem == BridgeProblem.BUSY && !it.syncing }
+        controller.syncNow()
+        controller.networkReturned()
+        delay(200)
+        assertEquals(1, runs.get())
+        work = { BridgeOutcome() }
+        skipped.addAndGet(600_001)
+        controller.syncNow()
+        eventually("the sync after the pause") { it.problem == null && it.lastSyncMs != null }
+    }
+
+    @Test
+    fun `offline it waits without counting failures`() = runBlocking<Unit> {
+        online = false
+        settings.value = on
+        controller.start()
+        eventually("noticing") { !it.online }
+        assertEquals(0, opened.size)
+        assertNull(controller.state.value.problem)
+        online = true
+        controller.networkReturned()
+        eventually("the sync") { it.online && it.lastSyncMs != null }
+    }
+
+    @Test
+    fun `turning it off stops a running sync, and another server starts afresh`() = runBlocking<Unit> {
+        work = { awaitCancellation() }
+        settings.value = on
+        controller.start()
+        eventually("the start") { it.syncing && runs.get() == 1 }
+        settings.value = on.copy(bridgeEnabled = false)
+        eventually("the stop") { !it.syncing }
+        work = { BridgeOutcome() }
+        settings.value = on.copy(bridgeCustomUrl = "https://mine.example")
+        eventually("the other server") { it.address == "https://mine.example" && it.source == BridgeSource.CUSTOM && it.lastSyncMs != null }
+        assertEquals("https://mine.example" to false, opened.last())
+    }
+
+    @Test
+    fun `an unfinished sync goes on by itself and looking again is passed on`() = runBlocking<Unit> {
+        val parts = AtomicInteger()
+        work = { BridgeOutcome(received = IngestResult(1, 0, 1), complete = parts.incrementAndGet() >= 3) }
+        settings.value = on
+        controller.start()
+        eventually("three portions") { it.received == 3 && it.rejected == 3 && !it.syncing }
+        controller.findServer()
+        eventually("the lookup") { opened.lastOrNull() == "" to true }
+    }
+
+    @Test
+    fun `leaving the app hands unsent notes to the system, which finishes them`() = runBlocking<Unit> {
+        work = { throw BridgeException(BridgeProblem.AWAY, "gone") }
+        settings.value = on
+        write(1)
+        controller.start()
+        eventually("the failure") { it.problem != null && !it.syncing }
+        controller.setVisible(false)
+        withTimeout(10_000) { while (jobs.get() == 0) delay(5) }
+        assertFalse(controller.finishSending())
+        work = { sendEverything() }
+        skipped.addAndGet(3 * 60_000)
+        assertTrue(controller.finishSending())
+        assertEquals(0L, ledger.unsentCount())
+        val before = runs.get()
+        assertTrue(controller.finishSending())
+        assertEquals(before, runs.get())
+    }
+
+    @Test
+    fun `unexpected errors are survived like any other`() = runBlocking<Unit> {
+        work = { error("surprise") }
+        settings.value = on
+        controller.start()
+        eventually("the failure") { it.problem == BridgeProblem.FAILED && !it.syncing }
+        work = { BridgeOutcome() }
+        controller.syncNow()
+        eventually("the recovery") { it.problem == null && it.lastSyncMs != null }
+    }
+}
+
+==> app/src/test/java/com/github/kusl/meshnotes/bridge/BridgeFinderTest.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import android.app.Application
+import com.github.kusl.meshnotes.core.BridgeException
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.core.BridgeRequest
+import com.github.kusl.meshnotes.core.BridgeTransport
+import com.github.kusl.meshnotes.core.Fixtures
+import com.github.kusl.meshnotes.core.HttpResult
+import com.github.kusl.meshnotes.data.BridgeLedger
+import com.github.kusl.meshnotes.data.NoteStore
+import java.net.UnknownHostException
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class BridgeFinderTest {
+    private val hour = 60 * 60_000L
+    private val hosts = HashMap<String, BridgeTransport>()
+    private val asked = ArrayList<BridgeRequest>()
+    private val direct = ArrayList<String>()
+    private var github: (BridgeRequest) -> HttpResult = { throw UnknownHostException("api.github.com") }
+    private var now = Fixtures.T0
+    private lateinit var store: NoteStore
+    private lateinit var ledger: BridgeLedger
+    private lateinit var finder: BridgeFinder
+
+    @Before
+    fun setUp() {
+        val app = RuntimeEnvironment.getApplication()
+        app.deleteDatabase("finder.db")
+        store = NoteStore(app, "finder.db")
+        ledger = BridgeLedger(store)
+        val guarded = BridgeTransport { request ->
+            if (request.url.host == "api.github.com") {
+                asked += request
+                github(request)
+            } else {
+                (hosts[request.url.host] ?: throw UnknownHostException(request.url.host)).send(request)
+            }
+        }
+        val open = BridgeTransport { request ->
+            direct += request.url.toString()
+            (hosts[request.url.host] ?: throw UnknownHostException(request.url.host)).send(request)
+        }
+        finder = BridgeFinder(ledger, guarded, open) { now }
+    }
+
+    @After
+    fun tearDown() {
+        store.close()
+    }
+
+    private fun names(homepage: String?, etag: String = "\"1\"") {
+        val value = if (homepage == null) "null" else "\"$homepage\""
+        github = { request ->
+            if (request.headers["If-None-Match"] == etag) HttpResult(304, emptyMap(), ByteArray(0))
+            else FakeBridge.json(200, """{"name":"myblazorplayground","homepage":$value}""", mapOf("etag" to etag))
+        }
+    }
+
+    private suspend fun problem(custom: String = "", again: Boolean = false): BridgeProblem = try {
+        finder.open(custom, again)
+        throw AssertionError("Expected no server")
+    } catch (e: BridgeException) {
+        e.problem
+    }
+
+    @Test
+    fun `the default server is found through GitHub without a token and then remembered for a day`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example/")
+        val server = finder.open("", false)
+        assertEquals("https://one.example" to BridgeSource.DISCOVERED, server.address to server.source)
+        assertEquals("https://api.github.com/repos/kusl/myblazorplayground", asked.single().url.toString())
+        assertEquals("application/vnd.github+json", asked.single().accept)
+        assertEquals(emptyMap<String, String>(), asked.single().headers)
+        now += 23 * hour
+        finder.open("", false)
+        assertEquals(1, asked.size)
+        now += hour
+        finder.open("", false)
+        assertEquals(2, asked.size)
+        assertEquals("\"1\"", asked.last().headers["If-None-Match"])
+        assertTrue(direct.isEmpty())
+    }
+
+    @Test
+    fun `when the tunnel moves, the new address is found right away, but at most hourly`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example")
+        finder.open("", false)
+        hosts.remove("one.example")
+        now += 2 * hour
+        assertEquals(BridgeProblem.AWAY, problem())
+        assertEquals(2, asked.size)
+        hosts["two.example"] = FakeBridge()
+        names("https://two.example", etag = "\"2\"")
+        now += 10 * 60_000
+        assertEquals(BridgeProblem.AWAY, problem())
+        assertEquals(2, asked.size)
+        now += hour
+        assertEquals("https://two.example", finder.open("", false).address)
+        assertEquals("https://two.example", ledger.get(BridgeLedger.ADDRESS))
+        assertEquals(3, asked.size)
+    }
+
+    @Test
+    fun `a new address must prove itself, and the old one stays until then`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example")
+        finder.open("", false)
+        hosts["parked.example"] = BridgeTransport { FakeBridge.html(200) }
+        names("https://parked.example", etag = "\"2\"")
+        now += 25 * hour
+        assertEquals("https://one.example", finder.open("", false).address)
+        assertEquals("https://one.example", ledger.get(BridgeLedger.ADDRESS))
+        hosts["parked.example"] = FakeBridge()
+        hosts.remove("one.example")
+        assertEquals("https://parked.example", finder.open("", false).address)
+        assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun `a named server that is still starting is tried again without asking GitHub again`() = runBlocking<Unit> {
+        names("https://late.example")
+        assertEquals(BridgeProblem.AWAY, problem())
+        hosts["late.example"] = FakeBridge()
+        assertEquals("https://late.example", finder.open("", false).address)
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun `GitHub being away, refusing or naming nothing useful never loses a working address`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example")
+        finder.open("", false)
+        val bad = listOf<(BridgeRequest) -> HttpResult>(
+            { throw UnknownHostException("api.github.com") },
+            { FakeBridge.json(403, """{"message":"API rate limit exceeded"}""") },
+            { FakeBridge.html(502) },
+            { FakeBridge.html(200) },
+            { FakeBridge.json(200, """{"homepage":null}""") },
+            { FakeBridge.json(200, """{"homepage":"http://one.example"}""") },
+            { FakeBridge.json(200, """{"homepage":"https://me:pw@one.example"}""") },
+            { FakeBridge.json(200, """{"homepage":"https://one.example:8443"}""") },
+            { HttpResult(301, mapOf("location" to it.url.toString()), ByteArray(0)) },
+        )
+        for (answer in bad) {
+            github = answer
+            now += 25 * hour
+            assertEquals("https://one.example", finder.open("", false).address)
+        }
+    }
+
+    @Test
+    fun `with no address at all the reason is plain and GitHub isn't pestered`() = runBlocking<Unit> {
+        assertEquals(BridgeProblem.NO_ADDRESS, problem())
+        assertEquals(1, asked.size)
+        assertNull(ledger.get(BridgeLedger.LOOKED_AT))
+        names(null)
+        assertEquals(BridgeProblem.NO_ADDRESS, problem())
+        assertEquals(BridgeProblem.NO_ADDRESS, problem())
+        assertEquals(2, asked.size)
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example", etag = "\"2\"")
+        now += 30_000
+        assertEquals(BridgeProblem.NO_ADDRESS, problem(again = true))
+        now += 30_000
+        assertEquals("https://one.example", finder.open("", true).address)
+        assertEquals(3, asked.size)
+    }
+
+    @Test
+    fun `a renamed repository is followed`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        github = {
+            if (it.url.path == "/repositories/7") FakeBridge.json(200, """{"homepage":"https://one.example"}""")
+            else HttpResult(301, mapOf("location" to "https://api.github.com/repositories/7"), ByteArray(0))
+        }
+        assertEquals("https://one.example", finder.open("", false).address)
+    }
+
+    @Test
+    fun `a busy server is waited for, not replaced`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example")
+        finder.open("", false)
+        hosts["one.example"] = BridgeTransport { FakeBridge.html(429, mapOf("retry-after" to "9")) }
+        now += 2 * hour
+        assertEquals(BridgeProblem.BUSY, problem())
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun `a chosen server wins, GitHub isn't asked and the default stays known`() = runBlocking<Unit> {
+        hosts["one.example"] = FakeBridge()
+        names("https://one.example")
+        finder.open("", false)
+        assertEquals(BridgeProblem.AWAY, problem("https://mine.example:8443"))
+        hosts["mine.example"] = FakeBridge()
+        now += 48 * hour
+        val server = finder.open("mine.example:8443", true)
+        assertEquals("https://mine.example:8443" to BridgeSource.CUSTOM, server.address to server.source)
+        assertEquals("https://mine.example:8443/bridge/v1", direct.last())
+        assertEquals(1, asked.size)
+        assertEquals("https://one.example", ledger.get(BridgeLedger.ADDRESS))
+        assertEquals(BridgeProblem.NO_ADDRESS, problem("http://mine.example"))
+    }
+}
+
+==> app/src/test/java/com/github/kusl/meshnotes/bridge/BridgeSyncTest.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import android.app.Application
+import com.github.kusl.meshnotes.core.BridgeClient
+import com.github.kusl.meshnotes.core.BridgeException
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.core.BridgeProtocol
+import com.github.kusl.meshnotes.core.Cbor
+import com.github.kusl.meshnotes.core.CborMap
+import com.github.kusl.meshnotes.core.CborUInt
+import com.github.kusl.meshnotes.core.FakeTranscoder
+import com.github.kusl.meshnotes.core.Fixtures
+import com.github.kusl.meshnotes.core.Fixtures.alice
+import com.github.kusl.meshnotes.core.Fixtures.bob
+import com.github.kusl.meshnotes.core.PreviewContent
+import com.github.kusl.meshnotes.core.PreviewImage
+import com.github.kusl.meshnotes.core.Records
+import com.github.kusl.meshnotes.core.SignedRecord
+import com.github.kusl.meshnotes.core.VerifiedNote
+import com.github.kusl.meshnotes.data.BlobStore
+import com.github.kusl.meshnotes.data.BridgeLedger
+import com.github.kusl.meshnotes.data.IngestResult
+import com.github.kusl.meshnotes.data.NoteStore
+import com.github.kusl.meshnotes.data.Origin
+import com.github.kusl.meshnotes.data.RecordIngest
+import com.github.kusl.meshnotes.data.futureRecord
+import java.io.File
+import java.net.URI
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class BridgeSyncTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val bridge = FakeBridge()
+    private val phones = ArrayList<Phone>()
+    private var now = Fixtures.T0
+
+    private inner class Phone(name: String, limits: BridgeSync.Limits = BridgeSync.Limits(), var images: Boolean = true, var free: Long = Long.MAX_VALUE) {
+        val store = NoteStore(app.also { it.deleteDatabase(name) }, name)
+        val ledger = BridgeLedger(store)
+        val ingest = RecordIngest(store)
+        val blobs = BlobStore(store, File(app.filesDir, "$name-blobs").apply { deleteRecursively() }, FakeTranscoder()::isDecodable)
+        val engine = BridgeSync(store, ledger, ingest, blobs, { images }, { alice.publicKey }, { free }, limits) { now }
+
+        init {
+            phones += this
+        }
+
+        suspend fun sync(address: String = "https://bridge.example"): BridgeOutcome {
+            val client = BridgeClient(URI(address), bridge)
+            return engine.run(client, client.info())
+        }
+
+        suspend fun failure(): BridgeException = try {
+            sync()
+            throw AssertionError("Expected the sync to fail")
+        } catch (e: BridgeException) {
+            e
+        }
+    }
+
+    @After
+    fun tearDown() {
+        phones.forEach { it.store.close() }
+    }
+
+    private fun note(second: Long, text: String = "note $second") = Records.signNote(alice, Fixtures.id(second), Fixtures.bareBody(text))
+
+    private fun envelope(record: SignedRecord) = Cbor.encode(record.toCbor())
+
+    private fun offer(vararg notes: VerifiedNote) = notes.forEach { bridge.records.add(envelope(it.record)) }
+
+    @Test
+    fun `records of every type and thumbnails travel between phones that never meet`() = runBlocking<Unit> {
+        val link = "https://github.com/kusl/mesh-notes"
+        val webp = "RIFF".encodeToByteArray() + ByteArray(2_000) { it.toByte() }
+        val sha = BridgeProtocol.idOf(webp)
+        val n = note(1, "Read $link")
+        val preview = Records.signLinkPreview(alice, Fixtures.id(2), n.key, PreviewContent(url = link, fetchedAtMs = 9, title = "T", image = PreviewImage(sha, webp.size.toLong(), 400, 225)))
+        val removal = Records.signRemoval(alice, Fixtures.id(3), n.key, "https://example.org/old")
+        val annotation = Records.signAnnotation(alice, Fixtures.id(4), n.key, Fixtures.weather())
+        val future = futureRecord(bob, Fixtures.id(5))
+        val writer = Phone("writer.db")
+        writer.store.insert(listOf(n, preview, removal, annotation), Origin.WRITTEN_HERE)
+        writer.ingest.ingest(listOf(future), Origin.MESH)
+        writer.blobs.put(sha, webp)
+
+        val out = writer.sync()
+        assertEquals(5 to 1, out.sent to out.imagesSent)
+        assertTrue(out.complete)
+
+        val reader = Phone("reader.db")
+        val back = reader.sync()
+        assertEquals(IngestResult(5, 0, 0), back.received)
+        assertEquals(0 to 1, back.sent to back.imagesReceived)
+        assertEquals(writer.store.keys(), reader.store.keys())
+        assertEquals(writer.store.allRecords().toSet(), reader.store.allRecords().toSet())
+        assertEquals(Origin.BRIDGE, reader.store.findNote(alice.publicKey, n.note.id)!!.origin)
+        assertArrayEquals(webp, reader.blobs.get(sha))
+        assertEquals(1, bridge.previews.records.size)
+    }
+
+    @Test
+    fun `nothing new costs one small request`() = runBlocking<Unit> {
+        val phone = Phone("idle.db")
+        phone.store.insert(listOf(note(1)), Origin.WRITTEN_HERE)
+        phone.sync()
+        phone.sync()
+        bridge.requests.clear()
+        assertEquals(BridgeOutcome(), phone.sync())
+        assertEquals(listOf("GET /bridge/v1"), bridge.requests)
+    }
+
+    @Test
+    fun `a long history arrives page by page and continues where it stopped`() = runBlocking<Unit> {
+        offer(*(1L..7L).map { note(it) }.toTypedArray())
+        val phone = Phone("pages.db", BridgeSync.Limits(pageRecords = 2))
+        var pulls = 0
+        bridge.before = { if (it.url.rawQuery != null && ++pulls == 3) FakeBridge.html(502) else null }
+        assertEquals(BridgeProblem.AWAY, phone.failure().problem)
+        assertEquals(4L, phone.store.counts().notes)
+        assertEquals(bridge.records.cursor(4), phone.ledger.mark("records")!!.cursor)
+        bridge.before = { null }
+        bridge.requests.clear()
+        assertEquals(3, phone.sync().received.added)
+        assertEquals(2, bridge.count("GET /bridge/v1/mesh-notes/records/records?"))
+        assertEquals(0, bridge.count("POST"))
+    }
+
+    @Test
+    fun `being killed after storing a page but before saving the cursor loses and repeats nothing`() = runBlocking<Unit> {
+        val notes = (1L..3L).map { note(it) }
+        offer(*notes.toTypedArray())
+        val phone = Phone("killed.db")
+        phone.ingest.ingest(notes.map { it.record }, Origin.BRIDGE)
+        val outcome = phone.sync()
+        assertEquals(IngestResult(0, 3, 0), outcome.received)
+        assertEquals(0, outcome.sent)
+        assertEquals(3L, phone.store.counts().notes)
+    }
+
+    @Test
+    fun `garbage and forgeries are passed over and the good records kept`() = runBlocking<Unit> {
+        val good = listOf(note(1), note(2), note(3))
+        val forged = SignedRecord(good[0].record.typeCode, note(9).record.payload, ByteArray(64))
+        offer(good[0])
+        bridge.records.add("not cbor".encodeToByteArray())
+        bridge.records.add(envelope(forged))
+        offer(good[1])
+        bridge.records.add(envelope(note(8).record), id = "00".repeat(32))
+        offer(good[2])
+        val phone = Phone("garbage.db", BridgeSync.Limits(pageRecords = 2))
+        assertEquals(IngestResult(3, 0, 3), phone.sync().received)
+        assertEquals(good.map { it.key }.toSet(), phone.store.keys())
+        bridge.requests.clear()
+        phone.sync()
+        assertEquals(1, bridge.requests.size)
+    }
+
+    @Test
+    fun `a forged copy on the server can't keep the real note from being sent`() = runBlocking<Unit> {
+        val real = note(1)
+        val phone = Phone("censor.db")
+        phone.store.insert(listOf(real), Origin.WRITTEN_HERE)
+        bridge.records.add(envelope(SignedRecord(real.record.typeCode, real.record.payload, ByteArray(64))))
+        assertEquals(1, phone.sync().sent)
+        assertEquals(BridgeProtocol.idOf(envelope(real.record)), bridge.records.records.last().id)
+    }
+
+    @Test
+    fun `an envelope with extra fields is accepted and passed on in its canonical form`() = runBlocking<Unit> {
+        val n = note(1)
+        val padded = Cbor.encode(CborMap(n.record.toCbor().entries + (9L to CborUInt(1))))
+        bridge.records.add(padded)
+        val phone = Phone("padded.db")
+        val outcome = phone.sync()
+        assertEquals(1 to 1, outcome.received.added to outcome.sent)
+        assertEquals(BridgeProtocol.idOf(envelope(n.record)), bridge.records.records.last().id)
+        assertEquals(0, phone.sync().sent)
+    }
+
+    @Test
+    fun `after the server starts over, only what it lacks is sent again`() = runBlocking<Unit> {
+        val phone = Phone("epoch.db")
+        phone.store.insert(listOf(note(1), note(2), note(3)), Origin.WRITTEN_HERE)
+        assertEquals(3, phone.sync().sent)
+        bridge.records.restart()
+        offer(note(2), note(4))
+        val outcome = phone.sync()
+        assertEquals(IngestResult(1, 1, 0), outcome.received)
+        assertEquals(2, outcome.sent)
+        assertEquals(4, bridge.records.records.size)
+        assertEquals(bridge.records.epoch, phone.ledger.mark("records")!!.epoch)
+    }
+
+    @Test
+    fun `a server that starts over in the middle of a push is pulled again first`() = runBlocking<Unit> {
+        val phone = Phone("midpush.db", BridgeSync.Limits(batchRecords = 1))
+        phone.store.insert(listOf(note(1), note(2)), Origin.WRITTEN_HERE)
+        var posts = 0
+        bridge.before = {
+            if (it.method == "POST" && ++posts == 2) bridge.records.restart()
+            null
+        }
+        val outcome = phone.sync()
+        assertTrue(outcome.complete)
+        assertEquals(setOf(note(1), note(2)).map { BridgeProtocol.idOf(envelope(it.record)) }.toSet(), bridge.records.records.map { it.id }.toSet())
+        assertEquals(0L, phone.ledger.unsentCount())
+    }
+
+    @Test
+    fun `a new address with the same epoch doesn't start over`() = runBlocking<Unit> {
+        val phone = Phone("moved.db")
+        phone.store.insert(listOf(note(1)), Origin.WRITTEN_HERE)
+        phone.sync("https://old.example")
+        phone.sync("https://old.example")
+        bridge.requests.clear()
+        phone.sync("https://new.example")
+        assertEquals(1, bridge.requests.size)
+    }
+
+    @Test
+    fun `batches shrink until the server takes them, and one hopeless record isn't tried forever`() = runBlocking<Unit> {
+        val phone = Phone("large.db")
+        val big = note(9, "x".repeat(9_000))
+        phone.store.insert((1L..6L).map { note(it) } + big, Origin.WRITTEN_HERE)
+        bridge.maxPushRecords = 500
+        bridge.before = { if (it.method == "POST" && it.body!!.size > 2_000) FakeBridge.html(413) else null }
+        assertEquals(6, phone.sync().sent)
+        assertEquals(0L, phone.ledger.unsentCount())
+        bridge.requests.clear()
+        phone.sync()
+        assertEquals(0, bridge.count("POST"))
+    }
+
+    @Test
+    fun `records over the channel's limit stay home without a request`() = runBlocking<Unit> {
+        bridge.records.maxRecordBytes = 1_000
+        val phone = Phone("limit.db")
+        phone.store.insert(listOf(note(1), note(2, "x".repeat(5_000))), Origin.WRITTEN_HERE)
+        assertEquals(1, phone.sync().sent)
+        assertEquals(1, bridge.count("POST"))
+        assertEquals(0L, phone.ledger.unsentCount())
+    }
+
+    @Test
+    fun `a page that is too large is asked for in smaller pieces`() = runBlocking<Unit> {
+        offer(*(1L..5L).map { note(it) }.toTypedArray())
+        bridge.before = {
+            val limit = it.url.rawQuery?.substringAfter("limit=")?.substringBefore('&')?.toInt() ?: 0
+            if (limit > 2) HttpOversized.answer(it.maxBytes) else null
+        }
+        val phone = Phone("bigpage.db", BridgeSync.Limits(pageRecords = 8))
+        assertEquals(5, phone.sync().received.added)
+    }
+
+    private object HttpOversized {
+        fun answer(maxBytes: Int) = com.github.kusl.meshnotes.core.HttpResult(200, emptyMap(), ByteArray(maxBytes + 1))
+    }
+
+    @Test
+    fun `a short pause is waited out and a long one ends the sync with progress kept`() = runBlocking<Unit> {
+        val phone = Phone("busy.db", BridgeSync.Limits(batchRecords = 1))
+        phone.store.insert(listOf(note(1), note(2), note(3)), Origin.WRITTEN_HERE)
+        var posts = 0
+        bridge.before = {
+            if (it.method != "POST") {
+                null
+            } else {
+                when (++posts) {
+                    1 -> FakeBridge.html(429, mapOf("retry-after" to "0"))
+                    4 -> FakeBridge.error(429, "upload_budget", "600")
+                    else -> null
+                }
+            }
+        }
+        val e = phone.failure()
+        assertEquals(BridgeProblem.BUSY to 600_000L, e.problem to e.retryAfterMs)
+        assertEquals(1L, phone.ledger.unsentCount())
+        assertEquals(1, phone.sync().sent)
+    }
+
+    @Test
+    fun `a closed channel, a web page and a stuck cursor are errors, not loops`() = runBlocking<Unit> {
+        val phone = Phone("odd.db")
+        phone.store.insert(listOf(note(1)), Origin.WRITTEN_HERE)
+        bridge.before = { if (it.url.path == "/bridge/v1") null else FakeBridge.error(404, "unknown_channel") }
+        assertEquals(BridgeProblem.CHANNEL_CLOSED, phone.failure().problem)
+        bridge.before = { if (it.url.path == "/bridge/v1") null else FakeBridge.html(200) }
+        assertEquals(BridgeProblem.NOT_A_BRIDGE, phone.failure().problem)
+        bridge.before = {
+            if (it.url.rawQuery == null) null else FakeBridge.json(200, """{"epoch":"${bridge.records.epoch}","reset":true,"records":[],"cursor":"same","more":true}""")
+        }
+        assertEquals(BridgeProblem.NOT_A_BRIDGE, phone.failure().problem)
+        bridge.before = { null }
+        assertEquals(1, phone.sync().sent)
+    }
+
+    @Test
+    fun `an endless channel is taken in portions`() = runBlocking<Unit> {
+        offer(*(1L..5L).map { note(it) }.toTypedArray())
+        val phone = Phone("portions.db", BridgeSync.Limits(pageRecords = 1, pagesPerSync = 3))
+        phone.store.insert(listOf(note(9)), Origin.WRITTEN_HERE)
+        val first = phone.sync()
+        assertEquals(3 to 0, first.received.added to first.sent)
+        assertFalse(first.complete)
+        val second = phone.sync()
+        assertEquals(2 to 1, second.received.added to second.sent)
+        assertTrue(second.complete)
+    }
+
+    @Test
+    fun `a full phone stops pulling and says so`() = runBlocking<Unit> {
+        offer(note(1))
+        val phone = Phone("full.db", free = 1_000)
+        assertEquals(BridgeProblem.STORAGE_LOW, phone.failure().problem)
+        phone.free = Long.MAX_VALUE
+        assertEquals(1, phone.sync().received.added)
+    }
+
+    @Test
+    fun `once a month the channel is read again without sending anything twice`() = runBlocking<Unit> {
+        val phone = Phone("monthly.db")
+        phone.store.insert(listOf(note(1), note(2)), Origin.WRITTEN_HERE)
+        phone.sync()
+        now += 31L * 24 * 60 * 60_000
+        bridge.requests.clear()
+        val outcome = phone.sync()
+        assertEquals(IngestResult(0, 2, 0) to 0, outcome.received to outcome.sent)
+        assertEquals("GET /bridge/v1/mesh-notes/records/records?limit=100", bridge.requests[1])
+        assertEquals(now, phone.ledger.mark("records")!!.startedAtMs)
+    }
+
+    @Test
+    fun `thumbnails follow their switch, never fail the records and are not asked for in every sync`() = runBlocking<Unit> {
+        val webp = "RIFF".encodeToByteArray() + ByteArray(500) { 7 }
+        val sha = BridgeProtocol.idOf(webp)
+        val n = note(1, "https://a.example")
+        val preview = Records.signLinkPreview(alice, Fixtures.id(2), n.key, PreviewContent(url = "https://a.example", fetchedAtMs = 1, image = PreviewImage(sha, webp.size.toLong(), 10, 10)))
+        offer(n)
+        bridge.records.add(envelope(preview.record))
+        val phone = Phone("images.db", images = false)
+        phone.sync()
+        assertEquals(0, bridge.count("GET /bridge/v1/mesh-notes/previews"))
+
+        phone.images = true
+        phone.sync()
+        phone.sync()
+        assertEquals(1, bridge.count("GET /bridge/v1/mesh-notes/previews"))
+        assertNull(phone.blobs.get(sha))
+
+        bridge.previews.add(webp)
+        now += 60_000
+        assertEquals(1, phone.sync().imagesReceived)
+        assertArrayEquals(webp, phone.blobs.get(sha))
+        phone.sync()
+        assertEquals(0, bridge.count("HEAD") + bridge.count("POST"))
+
+        val other = "RIFF".encodeToByteArray() + ByteArray(600) { 3 }
+        phone.blobs.put(BridgeProtocol.idOf(other), other)
+        phone.store.insert(listOf(note(5)), Origin.WRITTEN_HERE)
+        bridge.before = { if (it.url.path.contains("/previews/")) FakeBridge.html(500) else null }
+        val outcome = phone.sync()
+        assertEquals(1 to 0, outcome.sent to outcome.imagesSent)
+        bridge.before = { null }
+        now += 5 * 60_000
+        assertEquals(1, phone.sync().imagesSent)
+        assertEquals(2, bridge.previews.records.size)
+    }
+
+    @Test
+    fun `a thumbnail the server already has isn't uploaded`() = runBlocking<Unit> {
+        val webp = "RIFF".encodeToByteArray() + ByteArray(700) { 1 }
+        bridge.previews.add(webp)
+        val phone = Phone("known.db")
+        phone.blobs.put(BridgeProtocol.idOf(webp), webp)
+        assertEquals(0, phone.sync().imagesSent)
+        assertEquals(1 to 0, bridge.count("HEAD") to bridge.count("POST"))
+        phone.sync()
+        assertEquals(1, bridge.count("HEAD"))
+    }
+}
+
+==> app/src/test/java/com/github/kusl/meshnotes/bridge/FakeBridge.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import com.github.kusl.meshnotes.core.AnswerTooLargeException
+import com.github.kusl.meshnotes.core.BridgeProtocol
+import com.github.kusl.meshnotes.core.BridgeRequest
+import com.github.kusl.meshnotes.core.BridgeTransport
+import com.github.kusl.meshnotes.core.HttpResult
+import java.util.UUID
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+class FakeBridge(private val maxPullBytes: Int = 8 * 1024 * 1024) : BridgeTransport {
+    class Stored(val seq: Long, val id: String, val data: ByteArray)
+
+    class Channel(val name: String, var maxRecordBytes: Int) {
+        var epoch: String = UUID.randomUUID().toString()
+        var lastSeq = 0L
+        val records = ArrayList<Stored>()
+        val removed = HashSet<String>()
+
+        fun add(data: ByteArray, id: String = BridgeProtocol.idOf(data)) {
+            records += Stored(++lastSeq, id, data)
+        }
+
+        fun cursor(seq: Long = lastSeq) = epoch.replace("-", "") + "." + seq
+
+        fun restart() {
+            epoch = UUID.randomUUID().toString()
+            records.clear()
+            lastSeq = 0
+        }
+    }
+
+    val records = Channel(BridgeProtocol.RECORDS, 131_072)
+    val previews = Channel(BridgeProtocol.PREVIEWS, 262_144)
+    val requests = ArrayList<String>()
+    var maxPushRecords = 500
+    var maxRequestBytes = 16 * 1024 * 1024
+    var before: (BridgeRequest) -> HttpResult? = { null }
+
+    fun count(prefix: String) = requests.count { it.startsWith(prefix) }
+
+    override fun send(request: BridgeRequest): HttpResult {
+        requests += "${request.method} ${request.url.rawPath}${request.url.rawQuery?.let { "?$it" }.orEmpty()}"
+        val answer = before(request) ?: answer(request)
+        if (answer.body.size > request.maxBytes) throw AnswerTooLargeException(request.maxBytes)
+        return answer
+    }
+
+    private fun answer(request: BridgeRequest): HttpResult {
+        val path = request.url.path
+        if (path == "/bridge/v1") return json(200, info())
+        val channel = listOf(records, previews).firstOrNull { path.startsWith("/bridge/v1/mesh-notes/${it.name}/records") }
+            ?: return error(404, "unknown_channel")
+        val id = path.substringAfter("/${channel.name}/records").removePrefix("/")
+        return when {
+            id.isNotEmpty() -> {
+                val found = channel.records.firstOrNull { it.id == id }
+                if (found == null) error(404, "unknown_record") else HttpResult(200, emptyMap(), if (request.method == "HEAD") ByteArray(0) else found.data)
+            }
+            request.method == "POST" -> push(channel, request.body!!)
+            else -> pull(channel, query(request.url.rawQuery.orEmpty()))
+        }
+    }
+
+    private fun info() = """{"protocol":"opaque-record-bridge","version":1,"server":"fake","source":"x","guide":"/bridge/client.md","openApi":"/bridge/openapi.json",
+        "limits":{"maxRequestBytes":$maxRequestBytes,"maxPushRecords":$maxPushRecords,"maxPullRecords":500,"defaultPullRecords":200,"maxPullBytes":$maxPullBytes,"uploadBytesPerClient":1,"uploadBytesPerClientPerHour":1},
+        "channels":[${listOf(previews, records).joinToString(",", transform = ::describe)}]}"""
+
+    private fun describe(c: Channel) = """{"app":"mesh-notes","channel":"${c.name}","description":"d","epoch":"${c.epoch}","cursor":"${c.cursor()}",
+        "records":${c.records.size},"usedBytes":0,"capacityBytes":268435456,"maxRecordBytes":${c.maxRecordBytes}}"""
+
+    private fun pull(c: Channel, query: Map<String, String>): HttpResult {
+        val after = query["after"]
+        val seq = after?.takeIf { it.substringBefore('.') == c.epoch.replace("-", "") }?.substringAfter('.')?.toLongOrNull()?.takeIf { it <= c.lastSeq }
+        val start = seq ?: 0
+        val page = ArrayList<Stored>()
+        var bytes = 0
+        for (record in c.records.filter { it.seq > start }.take(query.getValue("limit").toInt())) {
+            bytes += record.data.size
+            if (page.isNotEmpty() && bytes > maxPullBytes) break
+            page += record
+        }
+        val end = page.lastOrNull()?.seq ?: c.lastSeq
+        val items = page.joinToString(",") { """{"id":"${it.id}","data":"${BridgeProtocol.encodeData(it.data)}"}""" }
+        return json(200, """{"epoch":"${c.epoch}","reset":${after != null && seq == null},"records":[$items],"cursor":"${c.cursor(end)}","more":${end < c.lastSeq}}""")
+    }
+
+    private fun push(c: Channel, body: ByteArray): HttpResult {
+        if (body.size > maxRequestBytes) return error(413, "request_too_large")
+        val batch = Json.parseToJsonElement(body.decodeToString()).jsonObject.getValue("records").jsonArray.map { BridgeProtocol.decodeData(it.jsonPrimitive.content)!! }
+        if (batch.size > maxPushRecords) return error(413, "too_many_records")
+        val results = batch.joinToString(",") { data ->
+            val id = BridgeProtocol.idOf(data)
+            val status = when {
+                data.isEmpty() -> "empty"
+                data.size > c.maxRecordBytes -> "too_large"
+                id in c.removed -> "removed"
+                c.records.any { it.id == id } -> "known"
+                else -> "stored".also { c.add(data) }
+            }
+            """{"id":"$id","status":"$status"}"""
+        }
+        return json(200, """{"epoch":"${c.epoch}","results":[$results]}""")
+    }
+
+    private fun query(raw: String): Map<String, String> =
+        raw.split('&').filter { it.isNotEmpty() }.associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+
+    companion object {
+        fun json(status: Int, text: String, headers: Map<String, String> = emptyMap()) =
+            HttpResult(status, mapOf("content-type" to "application/json; charset=utf-8") + headers, text.encodeToByteArray())
+
+        fun error(status: Int, code: String, retryAfter: String? = null) =
+            json(status, """{"error":"$code","message":"m"}""", if (retryAfter == null) emptyMap() else mapOf("retry-after" to retryAfter))
+
+        fun html(status: Int, headers: Map<String, String> = emptyMap()) =
+            HttpResult(status, mapOf("content-type" to "text/html") + headers, "<!DOCTYPE html><html><body>Hello</body></html>".encodeToByteArray())
+    }
+}
+
+==> app/src/test/java/com/github/kusl/meshnotes/bridge/HttpsBridgeTransportTest.kt <==
+package com.github.kusl.meshnotes.bridge
+
+import com.github.kusl.meshnotes.core.AnswerTooLargeException
+import com.github.kusl.meshnotes.core.BridgeRequest
+import com.github.kusl.meshnotes.core.FakeDns
+import com.github.kusl.meshnotes.core.PublicAddressPolicy
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class HttpsBridgeTransportTest {
+    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    private val received = CopyOnWriteArrayList<String>()
+    private var answer: (String) -> ByteArray = { http("200 OK", "ok") }
+    private val base = URI("http://127.0.0.1:${server.localPort}")
+
+    init {
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val socket = try {
+                    server.accept()
+                } catch (_: IOException) {
+                    return@thread
+                }
+                thread(isDaemon = true) {
+                    socket.use {
+                        val request = readRequest(it.getInputStream())
+                        if (request.isNotEmpty()) {
+                            received += request
+                            it.getOutputStream().write(answer(request))
+                            it.getOutputStream().flush()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @After
+    fun tearDown() {
+        server.close()
+    }
+
+    private fun readRequest(input: InputStream): String {
+        val out = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b < 0) return out.toString("ISO-8859-1")
+            out.write(b)
+            val text = out.toString("ISO-8859-1")
+            val end = text.indexOf("\r\n\r\n")
+            if (end < 0) continue
+            val length = Regex("(?i)content-length: (\\d+)").find(text)?.groupValues?.get(1)?.toInt() ?: 0
+            if (text.length >= end + 4 + length) return text
+        }
+    }
+
+    private fun http(status: String, body: String, vararg headers: String) =
+        ("HTTP/1.1 $status\r\nContent-Length: ${body.length}\r\nConnection: close\r\n" + headers.joinToString("") { "$it\r\n" } + "\r\n" + body).toByteArray(Charsets.ISO_8859_1)
+
+    private fun transport(readTimeoutMs: Int = 5_000, answerTimeoutMs: Long = 5_000) = HttpsBridgeTransport(
+        policy = null,
+        connectTimeoutMs = 5_000,
+        readTimeoutMs = readTimeoutMs,
+        answerTimeoutMs = answerTimeoutMs,
+        connect = { it.toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection },
+    )
+
+    private fun get(path: String = "/x", maxBytes: Int = 1_000) = BridgeRequest("GET", URI("$base$path"), maxBytes)
+
+    @Test
+    fun `requests carry what the bridge needs and answers come back whole`() {
+        answer = { http("200 OK", "hello", "ETag: W/\"abc\"") }
+        val result = transport().send(BridgeRequest("POST", URI("$base/p?a=1"), 100, body = "{}".encodeToByteArray(), headers = mapOf("If-None-Match" to "\"1\"")))
+        assertEquals(200 to "hello", result.status to result.body.decodeToString())
+        assertEquals("W/\"abc\"", result.headers["etag"])
+        val request = received.single()
+        assertTrue(request, request.startsWith("POST /p?a=1 HTTP/1.1\r\n") && request.endsWith("\r\n\r\n{}"))
+        for (header in listOf("Accept: application/json", "Content-Type: application/json", "User-Agent: MeshNotes (+https://github.com/kusl/mesh-notes)", "If-None-Match: \"1\"")) {
+            assertTrue(header, request.contains(header + "\r\n"))
+        }
+    }
+
+    @Test
+    fun `chunked answers, as tunnels send them, are read`() {
+        answer = { "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n".encodeToByteArray() }
+        assertEquals("abcde", transport().send(get()).body.decodeToString())
+    }
+
+    @Test
+    fun `errors keep their status, headers and body, and redirects are not followed`() {
+        answer = { http("429 Too Many Requests", "Too many requests.", "Retry-After: 7") }
+        val busy = transport().send(get())
+        assertEquals(Triple(429, "7", "Too many requests."), Triple(busy.status, busy.headers["retry-after"], busy.body.decodeToString()))
+        answer = { http("530 ", "x".repeat(40_000)) }
+        assertEquals(530 to 16 * 1024, transport().send(get()).let { it.status to it.body.size })
+        answer = { http("302 Found", "", "Location: $base/elsewhere") }
+        assertEquals("$base/elsewhere", transport().send(get()).location)
+        assertEquals(3, received.size)
+        answer = { http("304 Not Modified", "") }
+        assertEquals(304, transport().send(get()).status)
+    }
+
+    @Test
+    fun `HEAD answers have no body`() {
+        answer = { "HTTP/1.1 200 OK\r\nContent-Length: 5000\r\nConnection: close\r\n\r\n".encodeToByteArray() }
+        val result = transport().send(BridgeRequest("HEAD", URI("$base/x"), 10))
+        assertEquals(200 to 0, result.status to result.body.size)
+    }
+
+    @Test
+    fun `an answer over the limit is refused, a cut-off or silent one fails`() {
+        answer = { http("200 OK", "x".repeat(1_001)) }
+        try {
+            transport().send(get())
+            fail("Expected a refusal")
+        } catch (_: AnswerTooLargeException) {
+        }
+        answer = { "HTTP/1.1 200 OK\r\nContent-Length: 50\r\nConnection: close\r\n\r\nshort".encodeToByteArray() }
+        try {
+            assertFalse(transport().send(get()).body.size == 50)
+        } catch (_: IOException) {
+        }
+        answer = {
+            Thread.sleep(2_000)
+            http("200 OK", "late")
+        }
+        try {
+            transport(readTimeoutMs = 200).send(get())
+            fail("Expected a timeout")
+        } catch (_: SocketTimeoutException) {
+        }
+    }
+
+    @Test
+    fun `a discovered name that points into a private network is never contacted`() {
+        val guarded = HttpsBridgeTransport(PublicAddressPolicy, FakeDns(mapOf("inside.example" to listOf("192.168.1.10"), "both.example" to listOf("93.184.216.34", "127.0.0.1"))))
+        for (url in listOf("https://inside.example/bridge/v1", "https://both.example/bridge/v1", "https://127.0.0.1/", "https://169.254.169.254/", "https://[::1]/", "https://a.example:8443/", "http://a.example/")) {
+            try {
+                guarded.send(BridgeRequest("GET", URI(url), 10))
+                fail("Expected $url to be refused")
+            } catch (e: IOException) {
+                assertTrue(e.message, listOf("non-public", "standard https port", "Only https").any { it in e.message.orEmpty() })
+            }
+        }
+    }
+}
+
+==> app/src/test/java/com/github/kusl/meshnotes/core/BridgeClientTest.kt <==
+package com.github.kusl.meshnotes.core
+
+import java.io.IOException
+import java.net.URI
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class BridgeClientTest {
+    private val sent = ArrayList<BridgeRequest>()
+    private var answer: (BridgeRequest) -> HttpResult = { HttpResult(200, emptyMap(), ByteArray(0)) }
+    private val client = BridgeClient(URI("https://bridge.example:8443")) {
+        sent += it
+        answer(it)
+    }
+
+    private fun answers(status: Int, body: String, vararg headers: Pair<String, String>) {
+        answer = { HttpResult(status, mapOf(*headers), body.encodeToByteArray()) }
+    }
+
+    private fun problem(block: () -> Unit): BridgeException {
+        try {
+            block()
+        } catch (e: BridgeException) {
+            return e
+        }
+        throw AssertionError("Expected a BridgeException")
+    }
+
+    @Test
+    fun `only the real protocol and version count as a bridge`() {
+        answers(200, """{"protocol":"opaque-record-bridge","version":1}""")
+        assertEquals(1, client.info().version)
+        assertEquals("https://bridge.example:8443/bridge/v1", sent.single().url.toString())
+        for (body in listOf("""{"protocol":"opaque-record-bridge","version":2}""", """{"protocol":"other","version":1}""", "{}", "<html>", "", "[]")) {
+            answers(200, body)
+            assertEquals(body, BridgeProblem.NOT_A_BRIDGE, problem { client.info() }.problem)
+        }
+    }
+
+    @Test
+    fun `every kind of failure gets its own meaning`() {
+        fun of(status: Int, body: String = "<html>", vararg headers: Pair<String, String>): BridgeException {
+            answers(status, body, *headers)
+            return problem { client.pull("records", null, 1) }
+        }
+        assertEquals(BridgeProblem.CHANNEL_CLOSED, of(404, """{"error":"unknown_channel","message":"m"}""").problem)
+        assertEquals(BridgeProblem.NOT_A_BRIDGE, of(404).problem)
+        assertEquals(BridgeProblem.NOT_A_BRIDGE, of(302, "", "location" to "https://elsewhere.example/").problem)
+        assertEquals(BridgeProblem.TOO_LARGE, of(413, """{"error":"request_too_large","message":"m"}""").problem)
+        assertEquals(BridgeProblem.REFUSED, of(400, """{"error":"invalid_request","message":"m"}""").problem)
+        assertEquals(BridgeProblem.AWAY, of(530).problem)
+        assertEquals(BridgeProblem.AWAY, of(502).problem)
+        assertEquals(BridgeProblem.AWAY, of(503).problem)
+        val busy = of(503, """{"error":"unavailable","message":"m"}""", "retry-after" to "30")
+        assertEquals(BridgeProblem.BUSY to 30_000L, busy.problem to busy.retryAfterMs)
+        assertEquals(1_000L, of(429, "Too many requests.", "retry-after" to "1").retryAfterMs)
+        assertEquals(60_000L, of(429, "Too many requests.").retryAfterMs)
+        assertEquals(86_400_000L, of(429, "", "retry-after" to "99999999999").retryAfterMs)
+        answer = { throw IOException("Unable to resolve host") }
+        assertEquals(BridgeProblem.AWAY, problem { client.info() }.problem)
+        answer = { throw AnswerTooLargeException(it.maxBytes) }
+        assertEquals(BridgeProblem.TOO_LARGE, problem { client.pull("records", null, 1) }.problem)
+    }
+
+    @Test
+    fun `single records are bytes, absent, or a reason to stop`() {
+        val id = "ab".repeat(32)
+        answer = { HttpResult(200, emptyMap(), byteArrayOf(1, 2)) }
+        assertArrayEquals(byteArrayOf(1, 2), client.record("previews", id, 10))
+        assertTrue(client.has("previews", id))
+        assertEquals(listOf("GET", "HEAD"), sent.map { it.method })
+        assertEquals("/bridge/v1/mesh-notes/previews/records/$id", sent.last().url.path)
+        answers(404, """{"error":"unknown_record","message":"m"}""")
+        assertNull(client.record("previews", id, 10))
+        answers(404, "")
+        assertFalse(client.has("previews", id))
+        answers(404, """{"error":"unknown_channel","message":"m"}""")
+        assertEquals(BridgeProblem.CHANNEL_CLOSED, problem { client.record("previews", id, 10) }.problem)
+        answers(429, "", "retry-after" to "2")
+        assertEquals(BridgeProblem.BUSY, problem { client.has("previews", id) }.problem)
+    }
+
+    @Test
+    fun `a push is a JSON list of base64 strings`() {
+        answers(200, """{"epoch":"e","results":[{"id":"x","status":"stored"}]}""")
+        assertEquals("stored", client.push("records", listOf("hi".encodeToByteArray(), byteArrayOf(0))).results.single().status)
+        assertEquals("POST", sent.single().method)
+        assertEquals("""{"records":["aGk=","AA=="]}""", sent.single().body!!.decodeToString())
+        answers(200, """{"epoch":"e"}""")
+        if (problem { client.push("records", emptyList()) }.problem != BridgeProblem.NOT_A_BRIDGE) fail("An answer without results isn't a bridge's")
+    }
+}
+
+==> app/src/test/java/com/github/kusl/meshnotes/core/BridgeProtocolTest.kt <==
+package com.github.kusl.meshnotes.core
+
+import kotlin.random.Random
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class BridgeProtocolTest {
+    private val vectors = Json.parseToJsonElement(HtmlFixtures.bytes("bridge-vectors.json").decodeToString()).jsonObject
+
+    private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
+
+    private fun refused(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        fail("Expected a refusal")
+    }
+
+    @Test
+    fun `ids and base64 match the server's test vectors`() {
+        val records = vectors.getValue("records").jsonArray.map { it.jsonObject }
+        assertEquals(4, records.size)
+        for (r in records) {
+            val bytes = Hex.decode(r.text("hex"))
+            assertEquals(r.text("data"), BridgeProtocol.encodeData(bytes))
+            assertArrayEquals(bytes, BridgeProtocol.decodeData(r.text("data")))
+            assertEquals(r.text("id"), BridgeProtocol.idOf(bytes))
+            assertArrayEquals(bytes, BridgeProtocol.intactData(BridgeItem(r.text("id"), r.text("data"))))
+        }
+        for (bad in vectors.getValue("invalidData").jsonArray) assertNull(BridgeProtocol.decodeData(bad.jsonObject.text("data")))
+        for (id in vectors.getValue("invalidIds").jsonArray) assertNull(BridgeProtocol.intactData(BridgeItem(id.jsonPrimitive.content, "aGk=")))
+    }
+
+    @Test
+    fun `an envelope keeps its bytes and its id through base64`() {
+        val id = Uuid7.of(0x0189_ABCD_EF01L, 0xABC, 0x1234_5678_9ABC_DEF0L)
+        val record = Records.signNote(Fixtures.alice, id, Fixtures.bareBody("hi")).record
+        val envelope = Cbor.encode(record.toCbor())
+        val item = BridgeItem(BridgeProtocol.idOf(envelope), BridgeProtocol.encodeData(envelope))
+        val back = SignedRecord.fromCbor(Cbor.decode(BridgeProtocol.intactData(item)!!))
+        assertEquals(record, back)
+        assertEquals(item.id, BridgeProtocol.idOf(Cbor.encode(back.toCbor())))
+        assertEquals("8f6ff732e861f12cdbccdfa526faf5f6a84fbe13b6303b70a77e062663958123", item.id)
+    }
+
+    @Test
+    fun `answers with fields from newer servers still parse`() {
+        val info = BridgeProtocol.parseInfo(
+            """{"protocol":"opaque-record-bridge","version":1,"server":"s","future":{"a":[1,{"b":null}]},"limits":{"maxRequestBytes":16777216,"maxPushRecords":500,"maxPullRecords":500,"new":1},
+            "channels":[{"app":"other","channel":"records","epoch":"x","cursor":"x.1","maxRecordBytes":1},
+            {"app":"mesh-notes","channel":"records","description":"d","epoch":"e","cursor":"e.42","records":42,"usedBytes":53124,"capacityBytes":268435456,"maxRecordBytes":131072}]}""".encodeToByteArray(),
+        )
+        assertEquals("e.42", info.channel(BridgeProtocol.RECORDS)!!.cursor)
+        assertNull(info.channel(BridgeProtocol.PREVIEWS))
+        val page = BridgeProtocol.parsePage("""{"epoch":"e","reset":true,"records":[],"cursor":"c","more":false,"x":1}""".encodeToByteArray())
+        assertTrue(page.reset)
+    }
+
+    @Test
+    fun `paths carry the cursor untouched`() {
+        assertEquals("/bridge/v1/mesh-notes/records/records?limit=100", BridgeProtocol.pullPath("records", null, 100))
+        assertEquals("/bridge/v1/mesh-notes/records/records?limit=100", BridgeProtocol.pullPath("records", "", 100))
+        assertEquals("/bridge/v1/mesh-notes/records/records?limit=5&after=a%2Bb%26c%3D.1", BridgeProtocol.pullPath("records", "a+b&c=.1", 5))
+    }
+
+    @Test
+    fun `the homepage comes out of GitHub's answer, or nothing does`() {
+        val answer = """{"id":1463956819,"name":"myblazorplayground","owner":{"login":"kusl","homepage":"https://wrong.example"},
+            "homepage":"https://byte-dui-produced-frequency.trycloudflare.com","license":{"key":"agpl-3.0"},"mirror_url":null}"""
+        assertEquals("https://byte-dui-produced-frequency.trycloudflare.com", BridgeProtocol.homepage(answer.encodeToByteArray()))
+        for (none in listOf("""{}""", """{"homepage":null}""", """{"homepage":""}""", """{"homepage":"  "}""", """{"homepage":5}""", """{"homepage":["https://a.example"]}""")) {
+            assertNull(none, BridgeProtocol.homepage(none.encodeToByteArray()))
+        }
+        for (bad in listOf("", "<html>", "[]", "\"text\"")) {
+            try {
+                BridgeProtocol.homepage(bad.encodeToByteArray())
+                fail("Expected a refusal of $bad")
+            } catch (e: BridgeException) {
+                assertEquals(BridgeProblem.NO_ADDRESS, e.problem)
+            }
+        }
+    }
+
+    @Test
+    fun `a chosen address is forgiving about form and strict about https`() {
+        assertEquals("https://notes.example.org", BridgeAddress.custom(" notes.example.org ").toString())
+        assertEquals("https://notes.example.org", BridgeAddress.custom("HTTPS://Notes.Example.org/bridge/v1?x=1#y").toString())
+        assertEquals("https://192.168.1.5:8443", BridgeAddress.custom("https://192.168.1.5:8443/").toString())
+        assertEquals("https://notes.example.org", BridgeAddress.custom("https://notes.example.org:443").toString())
+        assertEquals("https://[fd00::1]:8443", BridgeAddress.custom("https://[fd00::1]:8443").toString())
+        for (bad in listOf("", "   ", "http://notes.example.org", "ftp://a.example", "https://", "https://user:pw@a.example", "https://a b", "https://a.example:99999")) refused { BridgeAddress.custom(bad) }
+    }
+
+    @Test
+    fun `a discovered address must be plain public https`() {
+        assertEquals("https://a-b.trycloudflare.com", BridgeAddress.discovered("https://A-b.trycloudflare.com/").toString())
+        for (bad in listOf("http://a.example", "a.example", "https://a.example:8443", "https://me@a.example", "javascript:alert(1)", "https:///x")) refused { BridgeAddress.discovered(bad) }
+    }
+
+    @Test
+    fun `waits grow, spread a little and give way to the server's own wish`() {
+        val low = object : Random() { override fun nextBits(bitCount: Int) = 0 }
+        val minutes = (1..6).map { BridgeBackoff.delayMs(it, null, low) / 60_000 }
+        assertEquals(listOf(1L, 5L, 30L, 120L, 120L, 120L), minutes)
+        repeat(100) { assertTrue(BridgeBackoff.delayMs(1, null) in 60_000..72_000) }
+        assertEquals(600_000, BridgeBackoff.delayMs(1, 600_000))
+        assertTrue(BridgeBackoff.delayMs(3, 1_000) >= 30 * 60_000)
+    }
+}
 
 ==> app/src/test/java/com/github/kusl/meshnotes/core/BundleTest.kt <==
 package com.github.kusl.meshnotes.core
@@ -13812,6 +16928,140 @@ class BlobStoreTest {
     }
 }
 
+==> app/src/test/java/com/github/kusl/meshnotes/data/BridgeLedgerTest.kt <==
+package com.github.kusl.meshnotes.data
+
+import android.app.Application
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.github.kusl.meshnotes.core.Ed25519Identity
+import com.github.kusl.meshnotes.core.Fixtures
+import com.github.kusl.meshnotes.core.Fixtures.alice
+import com.github.kusl.meshnotes.core.Fixtures.bob
+import com.github.kusl.meshnotes.core.Records
+import com.github.kusl.meshnotes.core.SignedRecord
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class BridgeLedgerTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private lateinit var store: NoteStore
+    private lateinit var ledger: BridgeLedger
+
+    @Before
+    fun setUp() {
+        app.deleteDatabase(NoteStore.NAME)
+        store = NoteStore(app)
+        ledger = BridgeLedger(store)
+    }
+
+    @After
+    fun tearDown() {
+        store.close()
+    }
+
+    private fun note(author: Ed25519Identity, second: Long) = Records.signNote(author, Fixtures.id(second), Fixtures.bareBody("note $second"))
+
+    @Test
+    fun `my own records go first, then the oldest, of every type`() = runBlocking<Unit> {
+        val theirs = note(bob, 1)
+        val mine = note(alice, 5)
+        val annotation = Records.signAnnotation(bob, Fixtures.id(3), mine.key, Fixtures.weather())
+        store.insert(listOf(theirs, mine, annotation), Origin.MESH)
+        RecordIngest(store).ingest(listOf(futureRecord(bob, Fixtures.id(2))), Origin.MESH)
+        val unsent = ledger.unsent(alice.publicKey, 10)
+        assertEquals(listOf(1 to 5L, 1 to 1L, 77 to 2L, 2 to 3L), unsent.map { it.typeCode to (it.uuid.timestampMillis - Fixtures.T0) / 1_000 })
+        assertEquals(4L, ledger.unsentCount())
+        assertEquals(2, ledger.unsent(null, 2).size)
+        ledger.recordsSent(unsent.take(3))
+        assertEquals(listOf(annotation.key), ledger.unsent(null, 10))
+        ledger.recordsSent(unsent)
+        assertEquals(0L, ledger.unsentCount())
+    }
+
+    @Test
+    fun `only the exact bytes held here count as known to the bridge`() = runBlocking<Unit> {
+        val held = note(alice, 1)
+        val missing = note(bob, 2)
+        store.insert(listOf(held), Origin.WRITTEN_HERE)
+        ledger.begin("records", "e1", 7)
+        val forged = SignedRecord(held.record.typeCode, held.record.payload, ByteArray(64))
+        ledger.pageStored("e1", "e1.5", listOf(forged, missing.record))
+        assertEquals(BridgeMark("e1", "e1.5", 7), ledger.mark("records"))
+        assertEquals(1L, ledger.unsentCount())
+        ledger.pageStored("e1", "e1.6", listOf(held.record))
+        assertEquals(0L, ledger.unsentCount())
+        ledger.pageStored("other", "other.9", emptyList())
+        assertEquals("e1.6", ledger.mark("records")!!.cursor)
+    }
+
+    @Test
+    fun `a new epoch forgets what was sent on that channel only, and a rewind forgets nothing`() = runBlocking<Unit> {
+        val n = note(alice, 1)
+        store.insert(listOf(n), Origin.WRITTEN_HERE)
+        store.markBlobCached("aa".repeat(32), 10, 1)
+        ledger.begin("records", "e1", 1)
+        ledger.begin("previews", "p1", 1)
+        ledger.recordsSent(listOf(n.key))
+        ledger.imagesSent(listOf("aa".repeat(32)))
+        ledger.pageStored("e1", "e1.1", emptyList())
+        ledger.rewind("records", 9)
+        assertEquals(BridgeMark("e1", "", 9), ledger.mark("records"))
+        assertEquals(0L, ledger.unsentCount())
+        ledger.begin("records", "e2", 10)
+        assertEquals(1L, ledger.unsentCount())
+        assertEquals(emptyList<String>(), ledger.unsentImages(10))
+        ledger.begin("previews", "p2", 10)
+        assertEquals(listOf("aa".repeat(32)), ledger.unsentImages(10))
+    }
+
+    @Test
+    fun `values are kept, replaced and removed`() = runBlocking<Unit> {
+        assertNull(ledger.get(BridgeLedger.ADDRESS))
+        ledger.put(BridgeLedger.ADDRESS to "https://a.example", BridgeLedger.ETAG to "\"x\"")
+        ledger.put(BridgeLedger.ADDRESS to "https://b.example", BridgeLedger.ETAG to null)
+        assertEquals("https://b.example", ledger.get(BridgeLedger.ADDRESS))
+        assertNull(ledger.get(BridgeLedger.ETAG))
+    }
+
+    @Test
+    fun `a version 2 database upgrades with every row and everything unsent`() = runBlocking<Unit> {
+        val n = note(alice, 1)
+        store.insert(listOf(n), Origin.WRITTEN_HERE)
+        RecordIngest(store).ingest(listOf(futureRecord(bob, Fixtures.id(2))), Origin.MESH)
+        store.setAlias(bob.publicKey, "Bob")
+        store.close()
+        val v2 = object : SQLiteOpenHelper(app, NoteStore.NAME, null, NoteStore.VERSION) {
+            override fun onCreate(db: SQLiteDatabase) = Unit
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        v2.writableDatabase.apply {
+            for (table in listOf("bridge_channels", "bridge_sent", "bridge_sent_images", "bridge_state")) execSQL("DROP TABLE $table")
+            version = 2
+        }
+        v2.close()
+        store = NoteStore(app)
+        ledger = BridgeLedger(store)
+        store.start()
+        assertEquals(3, store.readableDatabase.version)
+        assertEquals(n.record, store.findNote(alice.publicKey, n.note.id)!!.record)
+        assertEquals("Bob", store.aliases.value[bob.publicKey])
+        assertEquals(1L, store.counts().unknown)
+        assertEquals(2L, ledger.unsentCount())
+        assertNull(ledger.mark("records"))
+    }
+}
+
 ==> app/src/test/java/com/github/kusl/meshnotes/data/LinkPreviewStoreTest.kt <==
 package com.github.kusl.meshnotes.data
 
@@ -13922,7 +17172,7 @@ class LinkPreviewStoreTest {
 
         val upgraded = NoteStore(app)
         upgraded.start()
-        assertEquals(2, upgraded.readableDatabase.version)
+        assertEquals(NoteStore.VERSION, upgraded.readableDatabase.version)
         val stored = upgraded.findNote(alice.publicKey, n.note.id)!!
         assertEquals(n.record, stored.record)
         assertEquals(listOf(a.key), stored.annotations.map { it.key })
@@ -14288,6 +17538,19 @@ class SettingsTest {
         // A settings file from before link previews loads with both on.
         val old = StoreJson.decodeFromString(Settings.serializer(), """{"sound":true,"keyBackedUp":true}""")
         assertTrue(old.linkPreviews && old.syncPreviewImages)
+    }
+
+    @Test
+    fun `the internet bridge stays off until it is switched on and its notice accepted`() {
+        val s = Settings()
+        assertFalse(s.bridgeEnabled || s.bridgeConsent || s.bridgeOn)
+        assertEquals("", s.bridgeCustomUrl)
+        assertFalse(Settings(bridgeEnabled = true).bridgeOn)
+        assertFalse(Settings(sharingEnabled = true, sharingConsent = true, bridgeEnabled = true).bridgeOn)
+        assertTrue(Settings(bridgeEnabled = true, bridgeConsent = true).bridgeOn)
+        val old = StoreJson.decodeFromString(Settings.serializer(), """{"sharingEnabled":true,"sharingConsent":true,"syncPreviewImages":false}""")
+        assertFalse(old.bridgeOn)
+        assertFalse("bridgeOn" in StoreJson.encodeToString(Settings.serializer(), s))
     }
 
     @Test
@@ -14868,6 +18131,135 @@ class LinkPreviewFlowTest {
     }
 }
 
+==> app/src/test/java/com/github/kusl/meshnotes/ui/BridgeScreensTest.kt <==
+package com.github.kusl.meshnotes.ui
+
+import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import com.github.kusl.meshnotes.bridge.BridgeSource
+import com.github.kusl.meshnotes.bridge.BridgeState
+import com.github.kusl.meshnotes.core.BridgeProblem
+import com.github.kusl.meshnotes.data.Settings
+import com.github.kusl.meshnotes.ui.mesh.BRIDGE_WARNING
+import com.github.kusl.meshnotes.ui.mesh.BridgeAddressDialog
+import com.github.kusl.meshnotes.ui.mesh.BridgeCard
+import com.github.kusl.meshnotes.ui.mesh.BridgeConsentDialog
+import com.github.kusl.meshnotes.ui.mesh.BridgePhase
+import com.github.kusl.meshnotes.ui.mesh.bridgeLine
+import com.github.kusl.meshnotes.ui.mesh.bridgePhase
+import com.github.kusl.meshnotes.ui.theme.MeshNotesTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class BridgeScreensTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val now = 1_800_000_000_000L
+    private val on = Settings(bridgeEnabled = true, bridgeConsent = true)
+
+    @Composable
+    private fun Scrolling(content: @Composable () -> Unit) {
+        MeshNotesTheme { Column(Modifier.verticalScroll(rememberScrollState())) { content() } }
+    }
+
+    @Test
+    fun `the status line is calm and says what happens next`() {
+        val synced = BridgeState(lastSyncMs = now - 3 * 60_000)
+        assertEquals("You'll see what this means before anything is sent", bridgeLine(Settings(), synced, now))
+        assertEquals("Nothing is sent or fetched", bridgeLine(on.copy(bridgeEnabled = false), synced, now))
+        assertEquals("Last synced 3 min ago", bridgeLine(on, synced, now))
+        assertEquals("Looking for the server", bridgeLine(on, BridgeState(), now))
+        assertEquals("It continues when there is a network; last synced 3 min ago", bridgeLine(on, synced.copy(online = false), now))
+        assertEquals(
+            "The server can't be reached right now. Next try in 5 min; last synced 3 min ago",
+            bridgeLine(on, synced.copy(problem = BridgeProblem.AWAY, retryAtMs = now + 5 * 60_000), now),
+        )
+        assertEquals(BridgePhase.SYNCING, bridgePhase(on, synced.copy(syncing = true, problem = BridgeProblem.AWAY)))
+        assertEquals(BridgePhase.OFF, bridgePhase(Settings(bridgeEnabled = true), synced))
+    }
+
+    @Test
+    fun `the card shows the server, the counts and its actions`() {
+        val calls = ArrayList<String>()
+        val state = BridgeState(address = "https://a-b.trycloudflare.com", source = BridgeSource.DISCOVERED, lastSyncMs = now, received = 4, sent = 2, waiting = 1)
+        compose.setContent {
+            Scrolling { BridgeCard(on, state, now, { calls += "switch $it" }, { calls += "sync" }, { calls += "find" }, { calls += "choose" }) }
+        }
+        compose.onNodeWithText("Default server: https://a-b.trycloudflare.com").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("4 received · 2 sent · 1 waiting").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sync now").performScrollTo().performClick()
+        compose.onNodeWithText("Find the server again").performScrollTo().performClick()
+        compose.onNodeWithText("Choose a server").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Sync over the internet").performScrollTo().performClick()
+        assertEquals(listOf("sync", "find", "choose", "switch false"), calls)
+    }
+
+    @Test
+    fun `while off or with a chosen server, only what makes sense is offered`() {
+        val settings = mutableStateOf(Settings())
+        val state = mutableStateOf(BridgeState())
+        compose.setContent { Scrolling { BridgeCard(settings.value, state.value, now, {}, {}, {}, {}) } }
+        compose.onNodeWithText("Default server, found through github.com/kusl/myblazorplayground").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sync now").assertDoesNotExist()
+        settings.value = on.copy(bridgeCustomUrl = "https://mine.example")
+        state.value = BridgeState(syncing = true)
+        compose.onNodeWithText("Your server: https://mine.example").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Find the server again").assertDoesNotExist()
+        compose.onNodeWithText("Sync now").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the notice names what is published and that it can't be undone`() {
+        var accepted = false
+        compose.setContent { MeshNotesTheme { BridgeConsentDialog(onAccept = { accepted = true }, onDecline = {}) } }
+        compose.onNodeWithText(BRIDGE_WARNING).assertExists()
+        for (part in listOf("GPS location", "exact time", "public key", "received from others", "anyone can read", "can't be taken back", "mobile data", "while the app is closed")) {
+            assertTrue(part, part in BRIDGE_WARNING)
+        }
+        compose.onNodeWithText("I understand, turn on").performClick()
+        assertTrue(accepted)
+    }
+
+    @Test
+    fun `a chosen address is checked before it is used`() {
+        var saved: String? = null
+        compose.setContent { MeshNotesTheme { BridgeAddressDialog(current = "https://old.example", onSave = { saved = it }, onDismiss = {}) } }
+        compose.onNode(hasSetTextAction()).performTextReplacement("http://notes.example.org")
+        compose.onNodeWithText("Use this server").performClick()
+        compose.onNodeWithText("The address must start with https://.").assertExists()
+        assertNull(saved)
+        compose.onNode(hasSetTextAction()).performTextReplacement("Notes.example.org/bridge/v1")
+        compose.onNodeWithText("Use this server").performClick()
+        assertEquals("https://notes.example.org", saved)
+        compose.onNodeWithText("Use the default").performClick()
+        assertEquals("", saved)
+    }
+}
+
 ==> app/src/test/java/com/github/kusl/meshnotes/ui/LinkPreviewScreensTest.kt <==
 package com.github.kusl.meshnotes.ui
 
@@ -15317,6 +18709,57 @@ class ScreensTest {
     }
 }
 
+==> app/src/test/resources/fixtures/bridge-vectors.json <==
+{
+  "description": "Test vectors for bridge clients. An id is the SHA-256 of the raw bytes in lowercase hex; data is standard base64 with padding.",
+  "records": [
+    {
+      "name": "two ASCII letters",
+      "hex": "6869",
+      "data": "aGk=",
+      "id": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+    },
+    {
+      "name": "one zero byte",
+      "hex": "00",
+      "data": "AA==",
+      "id": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+    },
+    {
+      "name": "bytes that are not UTF-8, and base64 with + and /",
+      "hex": "fbeffffe",
+      "data": "++///g==",
+      "id": "126629276c574cf904bc5c4207c7481c093151ba09f3338529d2b1f4ced62b5e"
+    },
+    {
+      "name": "UTF-8 text",
+      "hex": "6e61c3af766520e29883",
+      "data": "bmHDr3ZlIOKYgw==",
+      "id": "090b6d95f29a5638955bac4d0cd4ba18e8733d26d0889afcc3d58c357847088e"
+    }
+  ],
+  "invalidData": [
+    {
+      "name": "missing padding",
+      "data": "aGk"
+    },
+    {
+      "name": "base64url alphabet",
+      "data": "--__"
+    },
+    {
+      "name": "not base64",
+      "data": "hello!"
+    }
+  ],
+  "invalidIds": [
+    "",
+    "8F434346648F6B96DF89DDA901C5176B10A6D83961DD3C1AC88B59B2DC327AA4",
+    "8f43",
+    "zz434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+  ]
+}
+
 ==> app/src/test/resources/fixtures/github-repo.html <==
 <!DOCTYPE html>
 <html
@@ -15612,7 +19055,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 # Compose 1.13 / Material 3 1.5. Needs compileSdk 37.1 (see app/build.gradle.kts).
 composeBom = "2026.12.00"
-activity = "1.13.0"
+activity = "1.13.1"
 core = "1.20.0"
 lifecycle = "2.11.1"
 datastore = "1.3.0"
